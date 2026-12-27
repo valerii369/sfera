@@ -55,10 +55,10 @@ struct UpdateHighlightsView: View {
                     SettingsRouter.shared.request(AppFeature.notch.settingsDestination)
                     appDelegate()?.openSettingsFromHighlights()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft)
                 Spacer()
                 Button(l10n.s.supportIntroDoneButton, action: onFinish)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.softProminent)
                     .keyboardShortcut(.defaultAction)
             }
             .frame(height: 32)

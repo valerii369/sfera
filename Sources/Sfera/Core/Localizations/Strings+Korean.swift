@@ -500,9 +500,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro가 이미 Mac을 살피고 있습니다.",
         obDoneHint: "화면 오른쪽 위 메뉴 막대에서 구슬로 된 바퀴를 찾으세요.",
         obWhatsNewFallback: "이 업데이트에는 최신 수정 사항과 개선 사항이 포함되어 있습니다.",
-        obPurposeTitle: "무엇을 하고 싶으신가요?",
-        obPurposeBody: "준비된 설정을 고르거나 사용할 기능을 정확히 선택하세요.",
-        obPurposeSkip: "기능은 나중에 설정에서 추가하거나 제거할 수 있습니다.",
 
         tabMonitor: "모니터",
         monitorMenuBarSection: "메뉴 막대",

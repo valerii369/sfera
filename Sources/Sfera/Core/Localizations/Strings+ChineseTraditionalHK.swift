@@ -500,9 +500,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro 已開始照顧你的 Mac。",
         obDoneHint: "在選單列（螢幕右上角）尋找由圓球組成的輪子。",
         obWhatsNewFallback: "此更新包含最新的修復和改進。",
-        obPurposeTitle: "你想用它做什麼？",
-        obPurposeBody: "選擇一套預設，或準確勾選你想使用的功能。",
-        obPurposeSkip: "之後可隨時在設定中加入或移除功能。",
 
         tabMonitor: "監控",
         monitorMenuBarSection: "在選單列中",

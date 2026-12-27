@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro kümmert sich bereits um deinen Mac.",
         obDoneHint: "Halte Ausschau nach dem Rad aus Kugeln in der Menüleiste, oben rechts auf dem Bildschirm.",
         obWhatsNewFallback: "Dieses Update enthält die neuesten Korrekturen und Verbesserungen.",
-        obPurposeTitle: "Was führt dich hierher?",
-        obPurposeBody: "Wähle eine fertige Einrichtung oder genau die Funktionen, die du nutzen möchtest.",
-        obPurposeSkip: "Du kannst Funktionen später in den Einstellungen ändern.",
 
         tabMonitor: "Überwachung",
         monitorMenuBarSection: "In der Menüleiste",

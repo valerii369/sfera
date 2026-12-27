@@ -4,8 +4,8 @@
 import SwiftUI
 
 /// First-run experience, also reachable later through Settings › About.
-/// The person chooses what they want first; only then does the app explain and
-/// request the permissions that choice actually needs.
+/// It starts everyone on the essential features, explains and requests only the
+/// permissions those need, and leaves the rest to Settings › Features.
 enum OnboardingMode {
     case full
 
@@ -15,7 +15,7 @@ enum OnboardingMode {
 }
 
 enum OnboardingStep {
-    case welcome, purpose, permissions, done
+    case welcome, permissions, done
 }
 
 struct OnboardingView: View {
@@ -26,28 +26,28 @@ struct OnboardingView: View {
     /// Persisted so the flow resumes where it stopped — macOS relaunches the
     /// app when Screen Recording is granted mid-onboarding.
     @AppStorage(DefaultsKey.onboardingStep) private var index = 0
-    @State private var selectedFeatures: Set<AppFeature>
-    @State private var selectedPreset: FeaturePreset?
+    private let features: Set<AppFeature>
+    /// Someone new gets the essential set on leaving the first step; reopened
+    /// from Settings, the flow changes no features.
+    private let startsEssential: Bool
 
     init(mode: OnboardingMode = .full, onFinish: @escaping () -> Void) {
         self.mode = mode
         self.onFinish = onFinish
         let defaults = UserDefaults.standard
-        let selectionWasApplied = defaults.bool(forKey: DefaultsKey.hasOnboarded)
-            || defaults.integer(forKey: DefaultsKey.onboardingStep) >= 2
-        let features = selectionWasApplied
-            ? Set(AppFeature.allCases.filter(\.isAvailable))
-            : FeaturePreset.essential.features
-        _selectedFeatures = State(initialValue: features)
-        _selectedPreset = State(initialValue: selectionWasApplied ? nil : .essential)
+        startsEssential = !defaults.bool(forKey: DefaultsKey.hasOnboarded)
+            && defaults.integer(forKey: DefaultsKey.onboardingStep) == 0
+        features = startsEssential
+            ? FeaturePreset.essential.features
+            : Set(AppFeature.allCases.filter(\.isAvailable))
     }
 
+    /// Screen Recording is left out of setup: a capture asks for it when used.
     private var setupPermissions: [AppPermission] {
-        let permissions = Set(selectedFeatures.flatMap(\.onboardingPermissions))
-        return [.accessibility, .screenRecording].filter { permissions.contains($0) }
+        features.contains { $0.onboardingPermissions.contains(.accessibility) } ? [.accessibility] : []
     }
     private var steps: [OnboardingStep] {
-        [.welcome, .purpose, .permissions, .done]
+        [.welcome, .permissions, .done]
     }
     private var current: OnboardingStep { steps[min(max(0, index), steps.count - 1)] }
 
@@ -81,9 +81,7 @@ struct OnboardingView: View {
     private var content: some View {
         switch current {
         case .welcome: WelcomeStep()
-        case .purpose: PurposeStep(selectedFeatures: $selectedFeatures,
-                                   selectedPreset: $selectedPreset)
-        case .permissions: SelectedPermissionsStep(features: selectedFeatures,
+        case .permissions: SelectedPermissionsStep(features: features,
                                                    permissions: setupPermissions)
         case .done: DoneStep()
         }
@@ -116,10 +114,10 @@ struct OnboardingView: View {
                     index = 0
                     onFinish()
                 } else {
-                    if current == .purpose {
+                    if current == .welcome, startsEssential {
                         FeatureRuntime.shared.replaceAvailable(
-                            with: selectedFeatures,
-                            enabling: selectedPreset?.enableKeys ?? [])
+                            with: features,
+                            enabling: FeaturePreset.essential.enableKeys)
                     }
                     withAnimation(.easeInOut(duration: 0.2)) { index += 1 }
                 }
@@ -208,210 +206,7 @@ private struct WelcomeStep: View {
     }
 }
 
-// MARK: - Purpose step
-
-/// Presets are quick starts, while the catalog below allows an exact choice.
-/// Both use the Features hub's own names and descriptions so setup stays
-/// consistent with what the person can change later.
-private struct PurposeStep: View {
-    @ObservedObject private var l10n = L10n.shared
-    @Binding var selectedFeatures: Set<AppFeature>
-    @Binding var selectedPreset: FeaturePreset?
-
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
-
-    var body: some View {
-        VStack(spacing: 16) {
-            StepHeader(icon: "sparkles.rectangle.stack",
-                       title: l10n.s.obPurposeTitle,
-                       subtitle: l10n.s.obPurposeBody)
-
-            VStack(spacing: 8) {
-                ForEach(FeaturePreset.allCases) { preset in
-                    bundleCard(preset)
-                }
-            }
-            .padding(.horizontal, 28)
-
-            HStack {
-                Text(hub.tabFeatures.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .tracking(1)
-                Spacer()
-                Text(String(format: hub.activeCountFormat,
-                            selectedFeatures.count, FeatureRuntime.shared.installableCount))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 28)
-
-            LazyVStack(spacing: 14) {
-                ForEach(FeatureGroup.allCases, id: \.self) { group in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(groupTitle(group))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(AppFeature.features(in: group), id: \.self) { feature in
-                            featureCard(feature)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 28)
-
-            Text(l10n.s.obPurposeSkip)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
-                .padding(.bottom, 12)
-
-            Spacer()
-        }
-    }
-
-    private func name(_ preset: FeaturePreset) -> String {
-        switch preset {
-        case .essential: return hub.presetEssentialName
-        case .windows: return hub.presetWindowsName
-        case .battery: return hub.presetBatteryName
-        }
-    }
-
-    private func caption(_ preset: FeaturePreset) -> String {
-        switch preset {
-        case .essential: return hub.presetEssentialDesc
-        case .windows: return hub.presetWindowsDesc
-        case .battery: return hub.presetBatteryDesc
-        }
-    }
-
-    private func bundleCard(_ preset: FeaturePreset) -> some View {
-        let selected = selectedPreset == preset
-        return Button {
-            selectedPreset = preset
-            selectedFeatures = preset.features
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: preset.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name(preset))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(caption(preset))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05))
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.45) : .clear,
-                                  lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(name(preset)). \(caption(preset))")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.easeOut(duration: 0.15), value: selectedPreset)
-    }
-
-    private func featureCard(_ feature: AppFeature) -> some View {
-        let selected = selectedFeatures.contains(feature)
-        // The picker writes availability through the same runtime gate as the
-        // hub, so a feature this Mac cannot run would silently stay off after
-        // being ticked here. It is shown and refused instead, exactly as the
-        // hub row does it.
-        let blocked = feature.installBlockedReason
-        let card = Button {
-            selectedPreset = nil
-            if selected {
-                selectedFeatures.remove(feature)
-                if feature == .notch {
-                    selectedFeatures.subtract(AppFeature.dynamicIslandExtensions)
-                }
-            } else {
-                selectedFeatures.formUnion(feature.initialInstallGroup)
-            }
-        } label: {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(selected
-                          ? AnyShapeStyle(Theme.spaceGradient)
-                          : AnyShapeStyle(Color.secondary.opacity(0.16)))
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        Image(systemName: feature.symbolName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-                            .accessibilityHidden(true)
-                    }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(feature.hubTitle(l10n.s, hub: hub))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(feature.hubDescription(hub))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.45))
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.09) : Color.primary.opacity(0.035))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(blocked != nil)
-        .opacity(blocked == nil ? 1 : 0.4)
-        .saturation(blocked == nil ? 1 : 0)
-        .accessibilityLabel("\(feature.hubTitle(l10n.s, hub: hub)). \(feature.hubDescription(hub))"
-                            + (blocked.map { ". \($0)" } ?? ""))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        // .help() never fires on a disabled control, so the tooltip sits on a
-        // wrapper outside it, the same way the Features hub row does it.
-        return HStack(spacing: 0) { card }.help(blocked ?? "")
-    }
-
-    private func groupTitle(_ group: FeatureGroup) -> String {
-        switch group {
-        case .windowsDock: return hub.groupWindowsDock
-        case .clipboardFiles: return hub.groupClipboardFiles
-        case .sound: return hub.groupSound
-        case .energyDisplay: return hub.groupEnergyDisplay
-        case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(l10n.language).title
-        case .monitor: return hub.groupMonitor
-        }
-    }
-}
+// MARK: - Permissions
 
 private struct SelectedPermissionsStep: View {
     @ObservedObject private var l10n = L10n.shared
@@ -421,7 +216,7 @@ private struct SelectedPermissionsStep: View {
 
     private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
     private var otherPermissions: [AppPermission] {
-        AppPermission.allCases.filter { !permissions.contains($0) }
+        AppPermission.allCases.filter { $0 != .screenRecording && !permissions.contains($0) }
     }
 
     var body: some View {
@@ -443,8 +238,7 @@ private struct SelectedPermissionsStep: View {
                         ForEach(Array(permissions.enumerated()), id: \.offset) { index, permission in
                             if index > 0 { Divider().padding(.vertical, 12) }
                             VStack(alignment: .leading, spacing: 8) {
-                                PermissionRow(kind: permission == .accessibility
-                                              ? .accessibility : .screenRecording)
+                                PermissionRow(kind: .accessibility)
                                 Text(permission.explainer(hub))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -457,6 +251,7 @@ private struct SelectedPermissionsStep: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .buttonStyle(.soft)
             .controlSize(.small)

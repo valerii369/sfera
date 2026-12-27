@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro sa už stará o váš Mac.",
         obDoneHint: "Hľadajte koleso z gúľ v lište s ponukami, vpravo hore na obrazovke.",
         obWhatsNewFallback: "Táto aktualizácia obsahuje najnovšie opravy a vylepšenia.",
-        obPurposeTitle: "Čo vás sem priviedlo?",
-        obPurposeBody: "Vyberte si hotové nastavenie alebo presne to, čo chcete používať.",
-        obPurposeSkip: "Funkcie môžete neskôr pridať alebo odstrániť v Nastaveniach.",
 
         tabMonitor: "Monitor",
         monitorMenuBarSection: "V lište s ponukami",

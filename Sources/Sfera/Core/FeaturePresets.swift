@@ -14,7 +14,7 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
 
     /// A clean install starts from the small Essential set before any feature
     /// binding runs. Updates keep every existing availability choice, and an
-    /// interrupted setup keeps the selection already applied on its purpose
+    /// interrupted setup keeps the selection already applied on its first
     /// step.
     static func prepareFirstRunAvailability(in defaults: UserDefaults = .standard) {
         guard !defaults.bool(forKey: DefaultsKey.hasOnboarded),

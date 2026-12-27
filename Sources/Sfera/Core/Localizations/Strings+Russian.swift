@@ -500,9 +500,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro уже заботится о вашем Mac.",
         obDoneHint: "Ищите колесо из сфер в строке меню, справа вверху экрана.",
         obWhatsNewFallback: "В это обновление вошли последние исправления и улучшения.",
-        obPurposeTitle: "Что привело вас сюда?",
-        obPurposeBody: "Выберите готовую настройку или именно те функции, которыми хотите пользоваться.",
-        obPurposeSkip: "Функции можно добавить или убрать позже в настройках.",
 
         tabMonitor: "Монитор",
         monitorMenuBarSection: "В строке меню",

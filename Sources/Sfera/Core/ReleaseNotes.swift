@@ -170,6 +170,11 @@ struct ReleaseNotes {
         return ReleaseNoteImage(alt: alt, path: path)
     }
 
+    /// The opening lines, under their English name or the page's Russian one.
+    static func isSummary(_ title: String) -> Bool {
+        ["", "summary", "коротко"].contains(title.lowercased())
+    }
+
     private static func shouldDisplaySection(_ title: String) -> Bool {
         let normalized = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return normalized != "website" && normalized != "links"

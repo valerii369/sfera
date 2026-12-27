@@ -12,15 +12,16 @@ enum ReleaseChangeKind: Int, CaseIterable, Comparable {
 
     /// nil leaves the section out: the summary and credits, and sections that
     /// only restate notes found elsewhere ("Everything from 3.3.3", "Details").
+    /// The page on GitHub names its sections in Russian (Tools/publish.sh).
     init?(section title: String) {
         let name = title.trimmingCharacters(in: .whitespaces).lowercased()
-        if ["summary", "contributors", "docs", "details", "website", "links"].contains(name)
+        if ["summary", "коротко", "contributors", "docs", "details", "website", "links"].contains(name)
             || name.hasPrefix("everything from") {
             return nil
         }
-        if name.hasPrefix("added") || name.hasSuffix("highlights") || name == "highlight" {
+        if name.hasPrefix("added") || name == "новое" || name.hasSuffix("highlights") || name == "highlight" {
             self = .new
-        } else if name == "fixed" || name == "hotfix" || name == "safety and reliability" {
+        } else if name == "fixed" || name == "исправлено" || name == "hotfix" || name == "safety and reliability" {
             self = .fixed
         } else {
             self = .changed

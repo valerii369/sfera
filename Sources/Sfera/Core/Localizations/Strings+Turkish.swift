@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro Mac’inle ilgilenmeye başladı bile.",
         obDoneHint: "Ekranın sağ üstündeki menü çubuğunda kürelerden oluşan tekerleği arayın.",
         obWhatsNewFallback: "Bu güncelleme en son düzeltmeleri ve iyileştirmeleri içerir.",
-        obPurposeTitle: "Sizi buraya ne getirdi?",
-        obPurposeBody: "Hazır bir kurulum veya kullanmak istediğiniz özellikleri tek tek seçin.",
-        obPurposeSkip: "Özellikleri daha sonra Ayarlar’dan değiştirebilirsiniz.",
 
         tabMonitor: "Monitör",
         monitorMenuBarSection: "Menü çubuğunda",

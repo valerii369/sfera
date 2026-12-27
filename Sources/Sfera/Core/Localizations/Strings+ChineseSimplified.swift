@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro 已开始照看你的 Mac。",
         obDoneHint: "在菜单栏（屏幕右上角）寻找由圆球组成的轮子。",
         obWhatsNewFallback: "此更新包含最新的修复和改进。",
-        obPurposeTitle: "你想用它做什么？",
-        obPurposeBody: "选择一套预设，或准确勾选你想使用的功能。",
-        obPurposeSkip: "之后可随时在设置中添加或移除功能。",
 
         tabMonitor: "监视",
         monitorMenuBarSection: "在菜单栏中",

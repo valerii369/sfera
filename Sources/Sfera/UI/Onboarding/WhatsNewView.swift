@@ -54,6 +54,7 @@ struct UpdatePreviewView: View {
                 Spacer(minLength: 8)
                 Button(l10n.s.uninstallerCancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.soft)
                 Button(l10n.s.updateInstallButton) {
                     // Saved only on Update: ticking the box and then cancelling
                     // must not turn the next update into a silent install.
@@ -133,6 +134,7 @@ struct UpdateShowcaseIntroView: View {
                     onClose()
                 }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.soft)
                 Spacer()
                 Button(l10n.s.obContinue) {
                     step = .support
@@ -161,6 +163,7 @@ struct UpdateShowcaseIntroView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
+                .buttonStyle(.softProminent)
             }
             .padding(16)
         }
@@ -279,7 +282,7 @@ struct ReleaseNotesContent: View {
     private func releaseBlock(_ release: ReleaseNotes, isLatest: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("v\(release.version)")
+                Text("\(l10n.s.versionPrefix) \(release.version)")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(isLatest ? Color.accentColor : .primary)
                 if let date = release.date {
@@ -314,8 +317,8 @@ struct ReleaseNotesContent: View {
 
     private func releaseSection(_ section: ReleaseNoteSection) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            if !section.title.isEmpty {
-                Text(section.title.uppercased())
+            if let title = heading(section.title) {
+                Text(title.uppercased())
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.secondary)
                     .tracking(1.2)
@@ -323,6 +326,18 @@ struct ReleaseNotesContent: View {
             ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
                 releaseItem(item, sectionTitle: section.title)
             }
+        }
+    }
+
+    /// The changelog's own section names, said in the app's language. The
+    /// opening summary speaks for itself and needs no heading.
+    private func heading(_ title: String) -> String? {
+        let text = FeatureStrings.whatsNew(l10n.language)
+        switch ReleaseChangeKind(section: title) {
+        case .new: return text.kindNew
+        case .changed: return text.kindChanged
+        case .fixed: return text.kindFixed
+        case nil: return ReleaseNotes.isSummary(title) ? nil : title
         }
     }
 
@@ -382,11 +397,11 @@ struct ReleaseNotesContent: View {
     }
 
     private func iconName(for title: String) -> String {
-        switch title.lowercased() {
-        case "added": return "plus.circle.fill"
-        case "changed": return "slider.horizontal.3"
-        case "fixed": return "checkmark.circle.fill"
-        default: return "circle.fill"
+        switch ReleaseChangeKind(section: title) {
+        case .new: return "plus.circle.fill"
+        case .changed: return "slider.horizontal.3"
+        case .fixed: return "checkmark.circle.fill"
+        case nil: return "circle.fill"
         }
     }
 }

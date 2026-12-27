@@ -31,6 +31,9 @@ hdiutil detach "$MOUNT" -quiet; MOUNT=""
 [[ "$INSIDE" == "$VERSION" ]] || fail "the installer holds $INSIDE, not $VERSION"
 
 awk -v v="## [$VERSION]" 'index($0, v) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > "$WORK/notes.md"
+# On the page the sections are named in Russian; the program reads both.
+sed -i '' -e 's/^### Summary$/### Коротко/' -e 's/^### Added$/### Новое/' \
+    -e 's/^### Changed$/### Изменено/' -e 's/^### Fixed$/### Исправлено/' "$WORK/notes.md"
 [[ -s "$WORK/notes.md" ]] || fail "CHANGELOG.md says nothing about $VERSION"
 
 zsh Tools/source-tree.sh "$WORK/source"

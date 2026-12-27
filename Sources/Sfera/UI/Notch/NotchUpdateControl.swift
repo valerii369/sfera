@@ -29,11 +29,13 @@ struct NotchUpdateControl: View {
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
+                .foregroundStyle(.white)
+                .padding(.horizontal, compact ? 6 : 10)
+                .frame(height: 22)
+                .background(tint.opacity(0.95), in: Capsule())
+                .contentShape(Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .tint(tint)
+            .buttonStyle(.plain)
             .fixedSize()
             .help(title)
             .accessibilityLabel(title)

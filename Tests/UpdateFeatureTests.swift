@@ -858,6 +858,10 @@ enum UpdateFeatureTests {
                "release notes parse changelog images")
         suite.expect(!notes.sections.contains(where: { $0.title == "Website" }),
                "release notes hide website sections from the feature list")
+        suite.expect(ReleaseChangeKind(section: "Новое") == .new && ReleaseChangeKind(section: "Изменено") == .changed
+                     && ReleaseChangeKind(section: "Исправлено") == .fixed && ReleaseChangeKind(section: "Коротко") == nil
+                     && ReleaseNotes.isSummary("Коротко") && ReleaseNotes.isSummary("Summary") && !ReleaseNotes.isSummary("Fixed"),
+                     "the page's Russian section names read like the changelog's own")
         let previewBodyWithoutSummaryHeading = """
         ## [2.17.3]
 

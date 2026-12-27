@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro si sta già prendendo cura del tuo Mac.",
         obDoneHint: "Cerca la ruota di sfere nella barra dei menu, in alto a destra dello schermo.",
         obWhatsNewFallback: "Questo aggiornamento include le correzioni e i miglioramenti più recenti.",
-        obPurposeTitle: "Cosa ti porta qui?",
-        obPurposeBody: "Scegli una configurazione pronta o esattamente le funzioni che vuoi usare.",
-        obPurposeSkip: "Puoi aggiungere o rimuovere funzioni in seguito nelle Impostazioni.",
 
         tabMonitor: "Monitoraggio",
         monitorMenuBarSection: "Nella barra dei menu",

@@ -487,12 +487,12 @@ enum FeatureCatalogTests {
         let featureHubSource = (try? String(
             contentsOfFile: "Sources/Sfera/UI/Settings/FeatureHubSettings.swift",
             encoding: .utf8)) ?? ""
-        let onboardingFeatureSource = (try? String(
-            contentsOfFile: "Sources/Sfera/UI/Onboarding/OnboardingView.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(featureHubSource.contains("installBlockedReason")
-                && onboardingFeatureSource.contains("installBlockedReason"),
-               "both feature pickers refuse an unsupported install from the same rule")
+        suite.expect(featureHubSource.contains("installBlockedReason"),
+               "the feature picker refuses an unsupported install")
+        suite.expect(onboardingViewSource.contains("FeaturePreset.essential.features")
+                && !onboardingViewSource.contains("case .screenRecording")
+                && onboardingViewSource.contains("$0 != .screenRecording"),
+               "setup starts from the essential set and never asks for screen recording")
         suite.expect(featureHubSource.contains("installableCount"),
                "the hub counts against what this Mac can install, so install-all can finish")
         // The first top-level member opened by `declaration`, with comment lines
@@ -844,9 +844,6 @@ enum FeatureCatalogTests {
                 case .zhHK: return .zhHK
                 }
             }()
-            suite.expect(!strings.obPurposeTitle.isEmpty && !strings.obPurposeBody.isEmpty
-                    && !strings.obPurposeSkip.isEmpty,
-                   "the purpose step speaks \(language.rawValue)")
             suite.expect(!strings.urlCleanerRulesTitle.isEmpty
                     && !strings.urlCleanerRulesAllSites.isEmpty
                     && !strings.urlCleanerRulesCaption.isEmpty

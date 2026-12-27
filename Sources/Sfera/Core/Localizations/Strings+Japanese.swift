@@ -499,9 +499,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro はすでにあなたの Mac を見守っています。",
         obDoneHint: "画面右上のメニューバーで、球の輪を探してください。",
         obWhatsNewFallback: "このアップデートには最新の修正と改善が含まれています。",
-        obPurposeTitle: "目的を教えてください",
-        obPurposeBody: "用意された設定か、使いたい機能を一つずつ選んでください。",
-        obPurposeSkip: "機能は後から設定で追加または削除できます。",
 
         tabMonitor: "モニタ",
         monitorMenuBarSection: "メニューバー",

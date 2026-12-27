@@ -689,9 +689,6 @@ struct Strings {
     let obStepDoneBody: String
     let obDoneHint: String
     let obWhatsNewFallback: String
-    let obPurposeTitle: String
-    let obPurposeBody: String
-    let obPurposeSkip: String
 
     // MARK: Settings — monitor / menu bar metrics
     let tabMonitor: String
@@ -1516,9 +1513,6 @@ extension Strings {
         obStepDoneBody: "O Sfera Guro já está cuidando do seu Mac.",
         obDoneHint: "Procure a roda de esferas na barra de menus, no canto superior direito da tela.",
         obWhatsNewFallback: "Esta atualização inclui as correções e melhorias mais recentes.",
-        obPurposeTitle: "O que te trouxe aqui?",
-        obPurposeBody: "Escolha uma configuração pronta ou marque exatamente o que quer usar.",
-        obPurposeSkip: "Você pode adicionar ou remover recursos depois nos Ajustes.",
 
         tabMonitor: "Monitor",
         monitorMenuBarSection: "Na barra de menus",
@@ -2328,9 +2322,6 @@ extension Strings {
         obStepDoneBody: "Sfera Guro is already looking after your Mac.",
         obDoneHint: "Look for the wheel of spheres in the menu bar, at the top right of the screen.",
         obWhatsNewFallback: "This update includes the latest fixes and improvements.",
-        obPurposeTitle: "What brought you here?",
-        obPurposeBody: "Choose a ready setup or select exactly what you want to use.",
-        obPurposeSkip: "You can add or remove features later in Settings.",
 
         tabMonitor: "Monitor",
         monitorMenuBarSection: "In the menu bar",
