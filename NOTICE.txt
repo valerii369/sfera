@@ -1,0 +1,13 @@
+Sfera Guro
+Copyright (C) 2026 Sfera Guro
+
+This program is a modified version of Vorssaint, Copyright (C) 2026 Vorssaint,
+https://github.com/vorssaint/vorssaint-utils. It was changed from 15 December
+2026 and renamed on 27 December 2026. It is not affiliated with or endorsed by
+Vorssaint.
+
+It is free software under the GNU General Public License, version 3 or later,
+and comes with ABSOLUTELY NO WARRANTY. The licence follows.
+Source code: in the archive that comes with the program, and at
+https://github.com/valerii369/sfera.
+

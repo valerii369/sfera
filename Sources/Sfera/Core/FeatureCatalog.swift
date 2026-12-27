@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import Foundation
+
+/// Every feature the Features hub can switch off entirely. The raw value is
+/// the stable identity persisted inside the availability key, so cases can be
+/// added but never renamed.
+///
+/// Availability is a layer ABOVE each feature's own enable key: an unavailable
+/// feature disappears from Settings, the menu panel and the menu bar, and its
+/// service tears down (and never instantiates on the next launch). Turning a
+/// feature back on restores saved enable choices. A first install turns on its
+/// primary control when no enable choice was saved before.
+enum AppFeature: String, CaseIterable {
+    // Windows and Dock
+    case switcher, dockPreview, dockClick, windowMaximizer, windowLayout, autoQuit, spacesOrder
+    // Clipboard and files
+    case clipboardHistory, pastePlain, shelf
+    // Sound
+    case mixer, micMute
+    // Energy and display
+    case keepAwake, edgeLight
+    // Tools
+    case screenOCR, cleaningMode, cleaner, uninstaller, screenshot, radialMenu, scratchpad, screenRecorder, wallpaper
+    // Dynamic Island, then its extensions
+    case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
+         notchQueue, notchLiveEqualizer, notchDownloads, edgeDock
+    // System monitor, one entry per metric family (temperatures live with
+    // their parent metric: CPU temp with CPU, battery temp with power).
+    case monitorCPU, monitorGPU, monitorMemory, monitorNetwork, monitorDisk, monitorPower
+}
+
+/// Hub sections, in display order.
+enum FeatureGroup: String, CaseIterable {
+    case windowsDock, clipboardFiles, sound, energyDisplay, tools, dynamicIsland, monitor
+}
+
+/// System permissions surfaced by the hub's transparency portal.
+enum AppPermission: String, CaseIterable {
+    case accessibility, screenRecording, fullDiskAccess, filesAndFolders, notifications,
+         automationFinder, automationTerminal, automationPlayback, audioCapture, microphone, appManagement, calendar
+}
+
+enum PermissionPollingSupport {
+    static func interval(visibleSurfaceCount: Int,
+                         accessibilityIsNeeded: Bool,
+                         screenRecordingIsNeeded: Bool,
+                         accessibilityIsGranted: Bool,
+                         screenRecordingIsGranted: Bool) -> TimeInterval? {
+        guard visibleSurfaceCount > 0 || accessibilityIsNeeded || screenRecordingIsNeeded else {
+            return nil
+        }
+        if visibleSurfaceCount > 0
+            || (accessibilityIsNeeded && !accessibilityIsGranted)
+            || (screenRecordingIsNeeded && !screenRecordingIsGranted) {
+            return 2.5
+        }
+        return 60
+    }
+}
+
+extension AppFeature {
+    /// Whether an engaged feature needs permission changes while it sits in
+    /// the background. One-shot tools ask and refresh at the moment they run;
+    /// polling for those just because their tile is installed wastes wakeups.
+    func monitorsPermissionChanges(edgeSnapDisabledZones: String? = nil,
+                                   boolFor: (String) -> Bool) -> Bool {
+        switch self {
+        case .windowLayout:
+            return boolFor(DefaultsKey.windowLayoutShortcutsEnabled)
+                || boolFor(DefaultsKey.windowGestureEnabled)
+                || (boolFor(DefaultsKey.windowEdgeSnapEnabled)
+                    && !WindowEdgeSnapZone.enabledZones(
+                        from: edgeSnapDisabledZones
+                    ).isEmpty)
+        // Watch asks when an area is chosen and checks on every reading. The
+        // companion uses no permission at all.
+        case .screenOCR, .cleaningMode, .screenshot, .screenRecorder, .wallpaper:
+            return false
+        default:
+            return true
+        }
+    }
+
+    var monitorsPermissionChanges: Bool {
+        monitorsPermissionChanges(
+            edgeSnapDisabledZones: UserDefaults.standard.string(
+                forKey: DefaultsKey.windowEdgeSnapDisabledZones
+            ),
+            boolFor: UserDefaults.standard.bool(forKey:)
+        )
+    }
+
+    var group: FeatureGroup {
+        switch self {
+        case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit, .spacesOrder:
+            return .windowsDock
+        case .clipboardHistory, .pastePlain, .shelf:
+            return .clipboardFiles
+        case .mixer, .micMute:
+            return .sound
+        case .keepAwake, .edgeLight:
+            return .energyDisplay
+        case .screenOCR, .cleaningMode,
+             .cleaner, .uninstaller, .screenshot, .radialMenu,
+             .scratchpad, .screenRecorder, .wallpaper:
+            return .tools
+        case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
+             .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .edgeDock:
+            return .dynamicIsland
+        case .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower:
+            return .monitor
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .switcher: return "rectangle.on.rectangle"
+        case .dockPreview: return "dock.rectangle"
+        case .dockClick: return "dock.arrow.down.rectangle"
+        case .windowMaximizer: return "arrow.up.left.and.arrow.down.right"
+        case .windowLayout: return "rectangle.3.group"
+        case .autoQuit: return "xmark.rectangle"
+        case .spacesOrder: return "rectangle.split.3x1"
+        case .clipboardHistory: return "doc.on.clipboard"
+        case .pastePlain: return "doc.plaintext"
+        case .shelf: return "tray.full"
+        case .mixer: return "speaker.wave.2"
+        case .micMute: return "mic.slash"
+        case .keepAwake: return "moon.zzz.fill"
+        case .edgeLight: return "rectangle.inset.filled"
+        case .screenOCR: return "text.viewfinder"
+        case .cleaningMode: return "bubbles.and.sparkles"
+        case .cleaner: return "sparkles"
+        case .uninstaller: return "trash"
+        case .screenshot: return "camera.viewfinder"
+        case .screenRecorder: return "record.circle"
+        case .wallpaper: return "photo.on.rectangle"
+        case .notchGestures: return "hand.draw"
+        case .notchTimer: return "timer"
+        case .notchAccessories: return "battery.25percent"
+        case .notchLyrics: return "quote.bubble"
+        case .notchQueue: return "list.bullet"
+        case .notchLiveEqualizer: return "waveform"
+        case .notchDownloads: return "arrow.down.circle"
+        case .notchNotifications: return "bell"
+        case .notchCalendar: return "calendar"
+        case .edgeDock: return "sidebar.right"
+        case .notch: return "macbook"
+        case .radialMenu: return "ellipsis.rectangle"
+        case .scratchpad: return "note.text"
+        case .monitorCPU: return "cpu"
+        case .monitorGPU: return "rectangle.connected.to.line.below"
+        case .monitorMemory: return "memorychip"
+        case .monitorNetwork: return "network"
+        case .monitorDisk: return "internaldrive"
+        case .monitorPower: return "bolt.fill"
+        }
+    }
+
+    var availabilityKey: String { DefaultsKey.featureAvailable(rawValue) }
+
+    var isBeta: Bool { false }
+
+    /// Availability read straight from defaults. Existing features stay
+    /// available on update; explicit beta opt-ins may start unavailable.
+    var isAvailable: Bool {
+        isAvailable(in: .standard)
+    }
+
+    func isAvailable(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: availabilityKey)
+    }
+
+    /// The feature's own enable keys; any one being true means the feature is
+    /// engaged. Empty means the feature works on demand (a panel tile, a
+    /// context-menu action), so being available already counts as engaged for
+    /// the permissions portal.
+    var enabledKeys: [String] {
+        switch self {
+        case .switcher: return [DefaultsKey.switcherEnabled]
+        case .dockPreview: return [DefaultsKey.dockPreviewEnabled]
+        case .dockClick: return [DefaultsKey.dockClickMinimize,
+                                 DefaultsKey.dockClickHide,
+                                 DefaultsKey.dockClickCycleWindows]
+        case .windowMaximizer: return [DefaultsKey.windowMaximizeEnabled]
+        case .autoQuit: return [DefaultsKey.autoQuitEnabled]
+        case .spacesOrder: return [DefaultsKey.spacesOrderEnabled]
+        case .notchGestures: return [DefaultsKey.notchGesturesEnabled]
+        case .notchTimer: return [DefaultsKey.notchTimerEnabled]
+        case .notchAccessories: return [DefaultsKey.notchAccessoriesEnabled]
+        case .notchLyrics: return [DefaultsKey.notchLyricsEnabled]
+        case .notchQueue: return [DefaultsKey.notchQueueEnabled]
+        case .notchLiveEqualizer: return [DefaultsKey.notchLiveEqualizer]
+        case .notchDownloads: return [DefaultsKey.notchDownloadsEnabled]
+        case .notchNotifications: return [DefaultsKey.notchNotificationsEnabled]
+        case .notchCalendar: return [DefaultsKey.notchCalendarEnabled]
+        case .edgeDock: return [DefaultsKey.edgeDockEnabled]
+        case .notch: return [DefaultsKey.notchEnabled]
+        case .radialMenu: return [DefaultsKey.radialMenuEnabled]
+        case .clipboardHistory: return [DefaultsKey.clipboardHistoryEnabled]
+        case .pastePlain: return [DefaultsKey.pastePlainEnabled]
+        case .shelf: return [DefaultsKey.shelfEnabled]
+        // On demand: installing it does not light the screen.
+        case .edgeLight: return []
+        case .windowLayout, .mixer, .micMute, .keepAwake, .screenOCR, .cleaningMode,
+             .cleaner, .uninstaller, .screenshot, .scratchpad, .screenRecorder, .wallpaper,
+             .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower:
+            return []
+        }
+    }
+
+    /// Turn on the feature's main behavior at install time. Features with
+    /// several independent controls start with one useful behavior, except
+    /// audio priority, whose output and input controls work together. The
+    /// live equalizer stays off: it asks for system audio recording on the
+    /// first song, so only the user's own switch turns it on.
+    private var initialEnableKeys: [String] {
+        switch self {
+        case .windowLayout: return [DefaultsKey.windowLayoutShortcutsEnabled]
+        case .notchLiveEqualizer: return []
+        default: return enabledKeys.first.map { [$0] } ?? []
+        }
+    }
+
+    /// Registered defaults are visible through `object(forKey:)`, so only the
+    /// persistent domain can tell a fresh install from a saved off choice.
+    func enableOnFirstInstall(in defaults: UserDefaults, savedValues: [String: Any]) {
+        let choices = self == .windowLayout
+            ? [DefaultsKey.windowLayoutShortcutsEnabled, DefaultsKey.windowDirectionalEnabled,
+               DefaultsKey.pointerDisplayEnabled, DefaultsKey.windowEdgeSnapEnabled,
+               DefaultsKey.windowGestureEnabled]
+            : enabledKeys
+        guard !choices.contains(where: { savedValues[$0] != nil }) else { return }
+        for key in initialEnableKeys {
+            defaults.set(true, forKey: key)
+        }
+    }
+
+    /// Which permissions the feature can use at all. Whether it is using them
+    /// RIGHT NOW is answered by `activeFeatures(using:)`, which also applies
+    /// the dynamic rules (simple-mode switcher needs no screen recording, the
+    /// monitor only notifies when an alert is on, and so on).
+    var permissions: [AppPermission] {
+        switch self {
+        case .notchGestures: return []
+        case .notchTimer, .notchAccessories: return []
+        case .notchLyrics, .notchQueue: return []
+        case .edgeDock: return []
+        // The bars read the player's own audio output, which macOS gates
+        // behind the same permission the mixer and the recorder ask for.
+        case .notchLiveEqualizer: return [.audioCapture]
+        case .notchDownloads: return [.filesAndFolders]
+        case .notchNotifications: return [.accessibility]
+        case .notchCalendar: return [.calendar]
+        case .notch: return [.accessibility, .automationPlayback]
+        case .spacesOrder:
+            return []
+        case .dockClick, .windowMaximizer, .windowLayout,
+             .autoQuit, .cleaningMode, .pastePlain, .radialMenu:
+            return [.accessibility]
+        case .switcher: return [.accessibility, .screenRecording]
+        case .dockPreview: return [.accessibility, .screenRecording]
+        case .screenOCR: return [.screenRecording]
+        case .screenshot: return [.screenRecording]
+        // The sound of the Mac is read through an audio grant of its own.
+        // Microphone access stays contextual, and Accessibility only keeps
+        // typing timing.
+        case .screenRecorder: return [.screenRecording, .accessibility, .audioCapture, .microphone]
+        case .keepAwake: return [.accessibility]
+        case .cleaner: return [.fullDiskAccess, .filesAndFolders, .notifications]
+        case .uninstaller: return [.fullDiskAccess, .automationFinder]
+        case .mixer: return [.audioCapture, .accessibility]
+        case .monitorCPU, .monitorMemory, .monitorDisk, .monitorPower: return [.notifications]
+        case .clipboardHistory, .shelf, .edgeLight, .micMute,
+             .scratchpad, .wallpaper, .monitorGPU, .monitorNetwork:
+            return []
+        }
+    }
+
+    /// Broad grants worth explaining during first run. Permissions used only
+    /// by an optional sub-feature stay contextual, at the moment that control
+    /// is actually used.
+    var onboardingPermissions: [AppPermission] {
+        switch self {
+        case .notch, .keepAwake, .radialMenu, .cleaner,
+             .uninstaller, .mixer,
+             .micMute:
+            return []
+        default:
+            return permissions.filter { $0 == .accessibility || $0 == .screenRecording }
+        }
+    }
+
+    static func features(in group: FeatureGroup) -> [AppFeature] {
+        allCases.filter { $0.group == group }
+    }
+
+    /// The Dynamic Island's extensions: everything else in its group. They
+    /// do nothing without the island, so uninstalling it offers to take them
+    /// along.
+    static var dynamicIslandExtensions: [AppFeature] {
+        features(in: .dynamicIsland).filter { $0 != .notch }
+    }
+
+    var initialInstallGroup: [AppFeature] {
+        self == .notch ? [self] + Self.dynamicIslandExtensions : [self]
+    }
+
+    /// Switches the Features page may offer to uninstall once they turn out
+    /// never used. Each one does nothing until its own switch is on, and no
+    /// other feature leans on it while it is off. Features that lend a part
+    /// of themselves elsewhere stay out even when off: the Dynamic Island,
+    /// the shelf behind the island's file tray, and the radial menu.
+    static let offeredWhenNeverSwitchedOn: [AppFeature] = [
+        .dockPreview, .dockClick, .windowMaximizer, .autoQuit,
+    ]
+
+    /// Installed features from that list whose switches are off and were never
+    /// saved on this Mac: installed, but not once turned on. A switch turned
+    /// on and back off is saved, so a feature someone used keeps its place.
+    static func neverSwitchedOn(isAvailable: (AppFeature) -> Bool,
+                                boolFor: (String) -> Bool,
+                                isSaved: (String) -> Bool) -> [AppFeature] {
+        offeredWhenNeverSwitchedOn.filter { feature in
+            isAvailable(feature)
+                && !feature.enabledKeys.isEmpty
+                && !feature.enabledKeys.contains(where: boolFor)
+                && !feature.enabledKeys.contains { isSaved($0) }
+        }
+    }
+
+    /// Whether a Mac that never chose this feature has it installed. Most
+    /// people updating never saved an availability, so this list IS their
+    /// install: moving a feature out of it uninstalls it for all of them,
+    /// which is why a test pins it. The switch has no default on purpose, so
+    /// every new feature is placed here by decision. New features belong on
+    /// the opt-in side: an update should never grow the panel and Settings on
+    /// its own, and the Features page and release notes are where they get
+    /// installed. A feature split out of an existing one needs a migration
+    /// that copies its parent's availability instead.
+    var installedByDefault: Bool {
+        switch self {
+        case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit,
+             .clipboardHistory, .pastePlain, .shelf,
+             .mixer, .micMute,
+             .keepAwake, .screenOCR, .cleaningMode,
+             .cleaner, .uninstaller, .screenshot, .radialMenu,
+             .scratchpad, .screenRecorder,
+             .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
+             .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads,
+             .edgeDock, .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower:
+            return true
+        case .wallpaper, .spacesOrder, .edgeLight:
+            return false
+        }
+    }
+
+    /// Registered defaults keep every feature an update already had and leave
+    /// opt-in features and explicit betas uninstalled.
+    static var availabilityDefaults: [String: Any] {
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0.availabilityKey, $0.installedByDefault) })
+    }
+
+    /// Features that are available, engaged and using `permission` right now.
+    /// Readers are injectable so the logic stays testable without touching
+    /// real UserDefaults.
+    static func activeFeatures(using permission: AppPermission,
+                               isAvailable: (AppFeature) -> Bool,
+                               boolFor: (String) -> Bool,
+                               stringFor: (String) -> String?,
+                               dataFor: (String) -> Data? = { _ in nil }) -> [AppFeature] {
+        allCases.filter { feature in
+            guard feature.permissions.contains(permission), isAvailable(feature) else { return false }
+            let keys = feature.enabledKeys
+            guard keys.isEmpty || keys.contains(where: boolFor) else { return false }
+            switch (feature, permission) {
+            case (.notch, .automationPlayback):
+                return !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("music")
+            case (.switcher, .screenRecording):
+                return !boolFor(DefaultsKey.switcherSimpleMode)
+            case (.notchNotifications, .accessibility):
+                return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
+                    && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("notifications")
+            case (.notchDownloads, .filesAndFolders):
+                return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
+                    && dataFor(DefaultsKey.notchDownloadsFolderBookmark) != nil
+                    && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("downloads")
+            case (.notchCalendar, .calendar):
+                return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
+                    && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("calendar")
+            case (.notch, .accessibility):
+                return (boolFor(DefaultsKey.notchVolume) && isAvailable(.mixer))
+                    || (boolFor(DefaultsKey.notchClipboardWindow) && isAvailable(.clipboardHistory))
+            case (.radialMenu, .accessibility):
+                if let profiles = dataFor(DefaultsKey.radialMenuProfiles) {
+                    return RadialMenuSupport.needsAccessibility(RadialMenuSupport.decodeProfiles(profiles))
+                }
+                return RadialMenuSupport.needsAccessibility(
+                    RadialMenuSupport.decode(dataFor(DefaultsKey.radialMenuItems)))
+                    || RadialMenuMouseTrigger.sanitized(
+                        stringFor(DefaultsKey.radialMenuMouseButton)) != .off
+            case (.keepAwake, .accessibility):
+                return boolFor(DefaultsKey.keepAwakeMouseJiggleEnabled)
+            case (.mixer, .accessibility):
+                return boolFor(DefaultsKey.preciseVolumeRollerEnabled)
+            case (.monitorCPU, .notifications):
+                return boolFor(DefaultsKey.monitorAlertCPU) || boolFor(DefaultsKey.monitorAlertCPUTemperature)
+            case (.monitorMemory, .notifications):
+                return boolFor(DefaultsKey.monitorAlertMemory)
+            case (.monitorDisk, .notifications):
+                return boolFor(DefaultsKey.monitorAlertDisk)
+            case (.monitorPower, .notifications):
+                return boolFor(DefaultsKey.monitorAlertBattery)
+                    || boolFor(DefaultsKey.monitorAlertBatteryTemperature)
+            case (.cleaner, .filesAndFolders):
+                return boolFor(DefaultsKey.whatsAppDownloadsEnabled)
+            case (.cleaner, .notifications):
+                let cleanerNotifies = (stringFor(DefaultsKey.cleanerScheduleFrequency) ?? "off") != "off"
+                    && boolFor(DefaultsKey.cleanerScheduleNotify)
+                let whatsAppNotifies = boolFor(DefaultsKey.whatsAppDownloadsEnabled)
+                    && (boolFor(DefaultsKey.whatsAppDownloadsAutomaticEnabled)
+                        || boolFor(DefaultsKey.whatsAppOrganizerEnabled))
+                    && boolFor(DefaultsKey.whatsAppDownloadsNotify)
+                return cleanerNotifies || whatsAppNotifies
+            case (.notchLiveEqualizer, .audioCapture):
+                return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
+                    && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("music")
+            case (.screenRecorder, .audioCapture):
+                return boolFor(DefaultsKey.recorderSystemAudio)
+            case (.screenRecorder, .microphone):
+                return boolFor(DefaultsKey.recorderMicrophone)
+            default:
+                return true
+            }
+        }
+    }
+
+    /// Monitor alert keys and the metric feature each one belongs to. An
+    /// alert only counts while its metric is available in the hub.
+    static let monitorAlertPairs: [(key: String, feature: AppFeature)] = [
+        (DefaultsKey.monitorAlertCPU, .monitorCPU),
+        (DefaultsKey.monitorAlertCPUTemperature, .monitorCPU),
+        (DefaultsKey.monitorAlertBatteryTemperature, .monitorPower),
+        (DefaultsKey.monitorAlertMemory, .monitorMemory),
+        (DefaultsKey.monitorAlertDisk, .monitorDisk),
+        (DefaultsKey.monitorAlertBattery, .monitorPower),
+    ]
+
+    static func anyMonitorAlertEnabled(isAvailable: (AppFeature) -> Bool,
+                                       boolFor: (String) -> Bool) -> Bool {
+        monitorAlertPairs.contains { boolFor($0.key) && isAvailable($0.feature) }
+    }
+
+    /// Runtime convenience over the injectable core.
+    static func activeFeatures(using permission: AppPermission,
+                               defaults: UserDefaults = .standard) -> [AppFeature] {
+        activeFeatures(using: permission,
+                       isAvailable: { defaults.bool(forKey: $0.availabilityKey) },
+                       boolFor: { defaults.bool(forKey: $0) },
+                       stringFor: { defaults.string(forKey: $0) },
+                       dataFor: { defaults.data(forKey: $0) })
+    }
+}
+
+extension AppPermission {
+    var symbolName: String {
+        switch self {
+        case .accessibility: return "accessibility"
+        case .screenRecording: return "rectangle.dashed.badge.record"
+        case .fullDiskAccess: return "externaldrive.badge.person.crop"
+        case .filesAndFolders: return "folder.badge.person.crop"
+        case .notifications: return "bell.badge"
+        case .automationFinder, .automationTerminal, .automationPlayback: return "gearshape.2"
+        case .audioCapture: return "waveform"
+        case .microphone: return "mic"
+        case .calendar: return "calendar"
+        case .appManagement: return "app.badge"
+        }
+    }
+}
