@@ -29,21 +29,15 @@ final class WaterStore: ObservableObject {
     static let sizeChoices = [100, 150, 200, 250, 300, 330, 350, 400, 500, 750, 1000]
     static let defaultSizes = [200, 250, 330, 500]
 
+    private let file = RecordFile<[WaterEntry]>("water.json")
+
     private init() {
-        if case .loaded(let saved) = SafeData.load([WaterEntry].self, from: file) { entries = saved }
+        if let saved = file.open(now: { [unowned self] in entries }, replace: { [unowned self] in entries = $0 }) { entries = saved }
         dayObserver = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil,
                                                              queue: .main) { [weak self] _ in self?.today = Date() }
     }
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("water.json") }
-
-    private func save() {
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(entries) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     var goal: Int {
         let value = UserDefaults.standard.object(forKey: DefaultsKey.waterGoal) as? Int ?? 2000

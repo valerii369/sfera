@@ -81,12 +81,13 @@ final class StickerStore: ObservableObject {
         return rightChoices.contains(value) ? value : 3
     }
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("stickers.json") }
+    private let file = RecordFile<[Sticker]>("stickers.json")
 
     func start() {
         guard !started else { return }
         started = true
-        load()
+        if let saved = file.open(now: { [unowned self] in stickers }, busy: { [unowned self] in editingID != nil },
+                                 replace: { [unowned self] in stickers = $0; syncWindows() }) { stickers = saved }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in self?.layoutRight() }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
@@ -101,23 +102,7 @@ final class StickerStore: ObservableObject {
         syncWindows()
     }
 
-    private func load() {
-        guard let file else { return }
-        switch SafeData.load([Sticker].self, from: file) {
-        case .loaded(let saved): stickers = saved; return
-        // Unreadable: set aside. Missing: no stickers yet.
-        case .broken, .missing: return
-        }
-    }
-
-    private func save() {
-        // Before the file is read, the list here is empty, not the person's.
-        guard started, let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(stickers) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     // MARK: Editing
 

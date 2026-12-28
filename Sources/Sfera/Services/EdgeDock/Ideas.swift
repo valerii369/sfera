@@ -39,26 +39,30 @@ final class IdeaStore: ObservableObject {
     @Published private(set) var openID: UUID?
     private var loaded = false
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("ideas.json") }
+    private let file = RecordFile<[Idea]>("ideas.json")
 
     private init() { load() }
 
     private func load() {
         guard !loaded else { return }
         loaded = true
-        if case .loaded(let saved) = SafeData.load([Idea].self, from: file) { ideas = saved }
+        // The open one's page writes its words back as they are typed.
+        if let saved = file.open(now: { [unowned self] in ideas }, busy: { [unowned self] in openID != nil },
+                                 replace: { [unowned self] in ideas = $0 }) { ideas = saved }
         tidySent()
     }
 
     /// An idea once sent lives on as its task: its words go with it, a
     /// nameless one is named from them, and it leaves the ideas.
     private func tidySent() {
-        TaskStore.shared.start()
-        let sent = ideas.filter { idea in idea.taskID.map { id in TaskStore.shared.tasks.contains { $0.id == id } } ?? false }
-        guard !sent.isEmpty else { return }
-        for idea in sent { carry(idea) }
-        ideas.removeAll { idea in sent.contains { $0.id == idea.id } }
-        save()
+        Records.shared.together {
+            TaskStore.shared.start()
+            let sent = ideas.filter { idea in idea.taskID.map { id in TaskStore.shared.tasks.contains { $0.id == id } } ?? false }
+            guard !sent.isEmpty else { return }
+            for idea in sent { carry(idea) }
+            ideas.removeAll { idea in sent.contains { $0.id == idea.id } }
+            save()
+        }
     }
 
     private func carry(_ idea: Idea) {
@@ -80,13 +84,7 @@ final class IdeaStore: ObservableObject {
         return first.count > 40 ? String(first.prefix(39)).trimmingCharacters(in: .whitespaces) + "…" : first
     }
 
-    private func save() {
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(ideas) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     /// New ones on top; sent ones below the rest.
     var ordered: [Idea] {
@@ -170,25 +168,27 @@ final class IdeaStore: ObservableObject {
     /// The idea becomes a task in `area`, its steps the subtasks.
     @discardableResult
     func send(_ id: UUID, to area: TaskArea) -> UUID? {
-        guard let idea = idea(id) else { return nil }
-        let tasks = TaskStore.shared
-        let title = idea.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let task = tasks.add(title: title.isEmpty ? (Self.name(from: idea.note) ?? "Идея") : title,
-                             minutes: nil, daily: false, area: area)
-        for step in idea.steps {
-            let name = step.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            tasks.add(title: name, minutes: nil, daily: false, parent: task, weight: 5)
+        return Records.shared.together { () -> UUID? in
+            guard let idea = idea(id) else { return nil }
+            let tasks = TaskStore.shared
+            let title = idea.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let task = tasks.add(title: title.isEmpty ? (Self.name(from: idea.note) ?? "Идея") : title,
+                                 minutes: nil, daily: false, area: area)
+            for step in idea.steps {
+                let name = step.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { continue }
+                tasks.add(title: name, minutes: nil, daily: false, parent: task, weight: 5)
+            }
+            update(id) { $0.taskID = task }
+            carry(self.idea(id) ?? idea)
+            // Sent, it lives on as the task.
+            withAnimation(.easeInOut(duration: 0.2)) {
+                openID = nil
+                ideas.removeAll { $0.id == id }
+            }
+            save()
+            return task
         }
-        update(id) { $0.taskID = task }
-        carry(self.idea(id) ?? idea)
-        // Sent, it lives on as the task.
-        withAnimation(.easeInOut(duration: 0.2)) {
-            openID = nil
-            ideas.removeAll { $0.id == id }
-        }
-        save()
-        return task
     }
 }
 

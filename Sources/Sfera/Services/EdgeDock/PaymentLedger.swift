@@ -21,25 +21,17 @@ final class PaymentLedger: ObservableObject {
     static let shared = PaymentLedger(file: "payments.json")
     static let practice = PaymentLedger(file: "flow.json", most: 1000)
     @Published private(set) var records: [PaymentRecord] = []
-    private let name: String
+    private let file: RecordFile<[PaymentRecord]>
     /// The oldest go past this many; nil keeps them all.
     private let most: Int?
 
     private init(file name: String, most: Int? = nil) {
-        self.name = name
+        file = RecordFile(name)
         self.most = most
-        if case .loaded(let saved) = SafeData.load([PaymentRecord].self, from: file) { records = saved }
+        if let saved = file.open(now: { [unowned self] in records }, replace: { [unowned self] in records = $0 }) { records = saved }
     }
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent(name) }
-
-    private func save() {
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(records) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     @discardableResult
     func add(_ payment: Payment) -> PaymentRecord {

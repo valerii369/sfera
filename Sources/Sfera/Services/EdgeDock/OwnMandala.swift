@@ -315,6 +315,7 @@ final class OwnMandalaStore: ObservableObject {
     /// Gives the middle its keys back after a question or the file window.
     var takeKeys: (() -> Void)?
 
+    private let record = RecordFile<OwnMandala>("mymandala.json", format: [.prettyPrinted, .sortedKeys], follows: true)
     private var started = false
     private var ru: Bool { L10n.shared.language == .ru }
     private var forgetting: DispatchWorkItem?
@@ -327,7 +328,8 @@ final class OwnMandalaStore: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        if case .loaded(let saved) = SafeData.load(OwnMandala.self, from: Self.file) {
+        if let saved = record.open(now: { [unowned self] in mandala }, busy: { [unowned self] in isTyping },
+                                   replace: { [unowned self] in replace(with: $0) }) {
             mandala = saved
             // Back where one was, not at the beginning again.
             if let on = (UserDefaults.standard.object(forKey: DefaultsKey.selfWorkOwnStep) as? Int).flatMap(OwnStep.init) { step = on }
@@ -343,6 +345,28 @@ final class OwnMandalaStore: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
         }
+    }
+
+    /// Something is half-typed here, or a file is being chosen.
+    private var isTyping: Bool {
+        editing != nil || naming || picking || ![draft, sphereDraft, more].allSatisfy(\.isEmpty)
+            || !manners.values.allSatisfy(\.isEmpty)
+    }
+
+    /// The spheres from outside: what could be taken back was of the old ones.
+    private func replace(with new: OwnMandala) {
+        forget()
+        won = nil
+        mandala = new
+        // What was looked at and is gone is looked at no more.
+        let spheres = Set(new.spheres.map(\.id)), points = Set(new.centre.points.map(\.id))
+        if let tied, !spheres.contains(tied) { self.tied = nil }
+        if let front, !spheres.contains(front) { self.front = nil }
+        if let filling, !spheres.contains(filling) { self.filling = nil }
+        if let opened, !points.contains(opened) { self.opened = nil }
+        if let picked, !points.contains(picked) { self.picked = nil }
+        aim = min(aim, new.way?.last ?? 1)
+        timing = nil
     }
 
     /// What is looked at is remembered, to be opened so again; the steps are not.
@@ -404,13 +428,7 @@ final class OwnMandalaStore: ObservableObject {
         if let view = was.view { step = view.step; grouped = view.grouped }
     }
 
-    private func save() {
-        guard let file = Self.file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(mandala) { SafeData.save(data, to: file) }
-    }
+    private func save() { record.save() }
 
     /// Everything half-typed becomes what it was meant to be.
     func settle() {

@@ -352,23 +352,17 @@ final class SelfStore: ObservableObject {
     private var started = false
     private var dayObserver: Any?
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("selfwork.json") }
+    private let file = RecordFile<[SelfProgram]>("selfwork.json")
 
     func start() {
         guard !started else { return }
         started = true
-        if case .loaded(let saved) = SafeData.load([SelfProgram].self, from: file) { programs = saved }
+        if let saved = file.open(now: { [unowned self] in programs }, replace: { [unowned self] in programs = $0 }) { programs = saved }
         dayObserver = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil,
                                                              queue: .main) { [weak self] _ in self?.today = Date() }
     }
 
-    private func save() {
-        guard started, let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(programs) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     /// Every program, newest at the bottom.
     var all: [SelfProgram] { programs.sorted { $0.created < $1.created } }
@@ -517,22 +511,26 @@ final class SelfStore: ObservableObject {
 
     /// Turned to the plus, or its words changed once it is.
     func setPositive(_ id: UUID, _ positive: String) {
-        guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
-        programs[index].positive = positive
-        if programs[index].plusSince == nil { programs[index].plusSince = Date() }
-        if let task = programs[index].taskID { TaskStore.shared.renameSelfWork(task, title: positive) }
-        save()
+        Records.shared.together {
+            guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
+            programs[index].positive = positive
+            if programs[index].plusSince == nil { programs[index].plusSince = Date() }
+            if let task = programs[index].taskID { TaskStore.shared.renameSelfWork(task, title: positive) }
+            save()
+        }
     }
 
     /// Back to the red column: its scale and days start over.
     func backToMinus(_ id: UUID) {
-        guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
-        if let task = programs[index].taskID { TaskStore.shared.delete(task) }
-        programs[index].positive = nil
-        programs[index].plusSince = nil
-        programs[index].doneDays = []
-        programs[index].taskID = nil
-        save()
+        Records.shared.together {
+            guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
+            if let task = programs[index].taskID { TaskStore.shared.delete(task) }
+            programs[index].positive = nil
+            programs[index].plusSince = nil
+            programs[index].doneDays = []
+            programs[index].taskID = nil
+            save()
+        }
     }
 
     /// A statistics reset: every scale in the plus starts over at −100 today,
@@ -548,48 +546,54 @@ final class SelfStore: ObservableObject {
     }
 
     func delete(_ id: UUID) {
-        if let task = program(id)?.taskID { TaskStore.shared.delete(task) }
-        programs.removeAll { $0.id == id }
-        // Its resistances stay, free again.
-        for i in programs.indices where programs[i].choiceID == id { programs[i].choiceID = nil }
-        for i in programs.indices where programs[i].deeperID == id { programs[i].deeperID = nil }
-        for i in programs.indices where programs[i].plusDeeperID == id { programs[i].plusDeeperID = nil }
-        save()
+        Records.shared.together {
+            if let task = program(id)?.taskID { TaskStore.shared.delete(task) }
+            programs.removeAll { $0.id == id }
+            // Its resistances stay, free again.
+            for i in programs.indices where programs[i].choiceID == id { programs[i].choiceID = nil }
+            for i in programs.indices where programs[i].deeperID == id { programs[i].deeperID = nil }
+            for i in programs.indices where programs[i].plusDeeperID == id { programs[i].plusDeeperID = nil }
+            save()
+        }
     }
 
     /// "Done today" by hand, or its task ticked or counted down: the island
     /// shows the scale moving. Unticked, today no longer counts.
     func setDone(_ id: UUID, _ done: Bool, announce: Bool = true) {
-        guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
-        let key = SelfProgram.key(today)
-        let was = programs[index].doneDays.contains(key)
-        guard was != done else { return }
-        let before = programs[index].score(today: today)
-        if done { programs[index].doneDays.append(key) } else { programs[index].doneDays.removeAll { $0 == key } }
-        save()
-        // Its task follows the tick given here.
-        if let task = programs[index].taskID { TaskStore.shared.setSelfWorkDone(task, done) }
-        if announce, let before, let after = programs[index].score(today: today) {
-            SelfScaleIsland.show(negative: leftName(programs[index]), title: programs[index].positive ?? programs[index].negative,
-                                 from: before, to: after, gained: done)
+        Records.shared.together {
+            guard let index = programs.firstIndex(where: { $0.id == id }) else { return }
+            let key = SelfProgram.key(today)
+            let was = programs[index].doneDays.contains(key)
+            guard was != done else { return }
+            let before = programs[index].score(today: today)
+            if done { programs[index].doneDays.append(key) } else { programs[index].doneDays.removeAll { $0 == key } }
+            save()
+            // Its task follows the tick given here.
+            if let task = programs[index].taskID { TaskStore.shared.setSelfWorkDone(task, done) }
+            if announce, let before, let after = programs[index].score(today: today) {
+                SelfScaleIsland.show(negative: leftName(programs[index]), title: programs[index].positive ?? programs[index].negative,
+                                     from: before, to: after, gained: done)
+            }
         }
     }
 
     /// Its actions were ticked, unticked, added or removed: all done, the day
     /// counts; some, the day holds; none, it does not.
     func actionsChanged(_ taskID: UUID, done: Int, total: Int) {
-        guard let index = programs.firstIndex(where: { $0.taskID == taskID }) else { return }
-        let key = SelfProgram.key(today)
-        let partial = total > 0 && done > 0 && done < total
-        var days = programs[index].partialDays ?? []
-        if partial, !days.contains(key) { days.append(key) }
-        if !partial { days.removeAll { $0 == key } }
-        if days != (programs[index].partialDays ?? []) {
-            programs[index].partialDays = days.isEmpty ? nil : days
-            save()
+        Records.shared.together {
+            guard let index = programs.firstIndex(where: { $0.taskID == taskID }) else { return }
+            let key = SelfProgram.key(today)
+            let partial = total > 0 && done > 0 && done < total
+            var days = programs[index].partialDays ?? []
+            if partial, !days.contains(key) { days.append(key) }
+            if !partial { days.removeAll { $0 == key } }
+            if days != (programs[index].partialDays ?? []) {
+                programs[index].partialDays = days.isEmpty ? nil : days
+                save()
+            }
+            guard total > 0 else { return }
+            setDone(programs[index].id, done == total)
         }
-        guard total > 0 else { return }
-        setDone(programs[index].id, done == total)
     }
 
     /// Its task was ticked off or its countdown ran out (or unticked).
@@ -600,12 +604,14 @@ final class SelfStore: ObservableObject {
 
     /// Its practice as a daily task in Tasks → Self-work.
     func addTask(_ id: UUID) {
-        guard let index = programs.firstIndex(where: { $0.id == id }), programs[index].taskID == nil,
-              let title = programs[index].positive else { return }
-        let task = TaskStore.shared.addSelfWork(title: title, program: id)
-        programs[index].taskID = task
-        if programs[index].isDone(on: today) { TaskStore.shared.setSelfWorkDone(task, true) }
-        save()
+        Records.shared.together {
+            guard let index = programs.firstIndex(where: { $0.id == id }), programs[index].taskID == nil,
+                  let title = programs[index].positive else { return }
+            let task = TaskStore.shared.addSelfWork(title: title, program: id)
+            programs[index].taskID = task
+            if programs[index].isDone(on: today) { TaskStore.shared.setSelfWorkDone(task, true) }
+            save()
+        }
     }
 
     /// Its task was deleted in Tasks.

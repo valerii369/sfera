@@ -11,13 +11,27 @@ enum DataFiles {
     }
 }
 
-/// What reading a data file gave.
-enum SafeLoad<T> {
-    /// Not there yet: a fresh start.
-    case missing
-    case loaded(T)
-    /// There, but unreadable: set aside next to it, never overwritten.
-    case broken
+/// The app's own folder, with everything `SafeData` does to lose nothing.
+struct AppDisk: RecordDisk {
+    func load<T: Decodable>(_ type: T.Type, _ name: String) -> SafeLoad<T> {
+        SafeData.load(type, from: DataFiles.folder?.appendingPathComponent(name))
+    }
+    func save(_ data: Data, _ name: String) {
+        guard let folder = DataFiles.folder else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        SafeData.save(data, to: folder.appendingPathComponent(name))
+    }
+    func failed(_ name: String, _ error: Error) { SafeData.warn(name, error) }
+}
+
+extension Records {
+    static let shared = Records(disk: AppDisk())
+}
+
+extension RecordFile {
+    convenience init(_ name: String, format: JSONEncoder.OutputFormatting = .prettyPrinted, follows: Bool = false) {
+        self.init(name, in: .shared, format: format, follows: follows)
+    }
 }
 
 /// Reads a data file without ever losing it. A file that cannot be read is
@@ -52,22 +66,24 @@ enum SafeData {
     /// Writes a data file, and says so when it cannot: an entry that is only
     /// on screen would be gone after quitting.
     static func save(_ data: Data, to file: URL) {
-        do { try data.write(to: file, options: .atomic) } catch {
-            NSLog("Sfera Guro: \(file.lastPathComponent) not saved: \(error.localizedDescription)")
-            if let warnedAt, Date().timeIntervalSince(warnedAt) < 600 { return }
-            warnedAt = Date()
-            let reason = error.localizedDescription
-            DispatchQueue.main.async {
-                let ru = L10n.shared.language == .ru
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = ru ? "Последняя запись не сохранилась на диск" : "The last entry was not saved to disk"
-                alert.informativeText = reason + (ru
-                    ? "\n\nПроверьте, есть ли место на диске, и не закрывайте Sfera Guro: следующая запись сохранит всё сразу."
-                    : "\n\nCheck the free space and keep Sfera Guro open: the next entry saves everything at once.")
-                NSApp.activate(ignoringOtherApps: true)
-                alert.runModal()
-            }
+        do { try data.write(to: file, options: .atomic) } catch { warn(file.lastPathComponent, error) }
+    }
+
+    static func warn(_ name: String, _ error: Error) {
+        NSLog("Sfera Guro: \(name) not saved: \(error.localizedDescription)")
+        if let warnedAt, Date().timeIntervalSince(warnedAt) < 600 { return }
+        warnedAt = Date()
+        let reason = error.localizedDescription
+        DispatchQueue.main.async {
+            let ru = L10n.shared.language == .ru
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = ru ? "Последняя запись не сохранилась на диск" : "The last entry was not saved to disk"
+            alert.informativeText = reason + (ru
+                ? "\n\nПроверьте, есть ли место на диске, и не закрывайте Sfera Guro: следующая запись сохранит всё сразу."
+                : "\n\nCheck the free space and keep Sfera Guro open: the next entry saves everything at once.")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
         }
     }
 
@@ -298,9 +314,11 @@ enum StatsReset {
             failed.runModal()
             return
         }
-        if part == .tasks || part == .all { TaskStore.shared.resetTicks(selfWork: false); DayJournal.shared.clear() }
-        if part == .selfWork || part == .all { TaskStore.shared.resetTicks(selfWork: true); SelfStore.shared.resetStats() }
-        if part == .water || part == .all { WaterStore.shared.clearAll() }
-        if part == .state || part == .all { StateStore.shared.clearAll() }
+        Records.shared.together {
+            if part == .tasks || part == .all { TaskStore.shared.resetTicks(selfWork: false); DayJournal.shared.clear() }
+            if part == .selfWork || part == .all { TaskStore.shared.resetTicks(selfWork: true); SelfStore.shared.resetStats() }
+            if part == .water || part == .all { WaterStore.shared.clearAll() }
+            if part == .state || part == .all { StateStore.shared.clearAll() }
+        }
     }
 }

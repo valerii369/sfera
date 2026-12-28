@@ -481,6 +481,7 @@ if (( TEST )); then
         Sources/Sfera/Services/Uninstall/UninstallerSupport.swift
         Sources/Sfera/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Sfera/Core/SecureInputSupport.swift
+        Sources/Sfera/Services/EdgeDock/RecordFile.swift
         Sources/Sfera/Services/EdgeDock/StateLog.swift
         Tests/*.swift
         build/generated-tests/*.swift

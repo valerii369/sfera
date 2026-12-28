@@ -122,6 +122,7 @@ struct MetricsTests {
                 NotchSettingsChoiceTests.run(suite)
                 MonitorTokenTests.run(suite)
             }),
+            ("records", { RecordFileTests.run(suite) }),
             ("feature-hub-layout", { FeatureHubLayoutTests.run(suite) }),
             ("display-restoration", {
                 MandalaTests.run(suite)

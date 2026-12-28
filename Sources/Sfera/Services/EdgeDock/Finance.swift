@@ -141,31 +141,25 @@ struct FinanceBook: Codable, Equatable {
 final class FinanceStore: ObservableObject {
     static let shared = FinanceStore()
     @Published private(set) var book: FinanceBook
+    private let file = RecordFile<FinanceBook>("finance.json", follows: true)
     private var known: [UUID: PaymentRecord] = [:]
     private var watch: AnyCancellable?
     private var timer: Timer?
 
     private init() {
-        if case .loaded(let saved) = SafeData.load(FinanceBook.self, from: Self.file), !saved.pockets.isEmpty {
-            book = saved
-        } else {
-            // Written only once something is put in.
-            book = .fresh(ru: L10n.shared.language == .ru)
-        }
+        // Written only once something is put in.
+        book = .fresh(ru: L10n.shared.language == .ru)
+        // A book always has a pocket to pay from.
+        if let saved = file.open(now: { [unowned self] in book },
+                                 replace: { [unowned self] in if !$0.pockets.isEmpty { book = $0 } }), !saved.pockets.isEmpty { book = saved }
     }
-
-    private static var file: URL? { DataFiles.folder?.appendingPathComponent("finance.json") }
 
     func change(_ edit: (inout FinanceBook) -> Void) {
         var new = book
         edit(&new)
         guard new != book else { return }
         book = new
-        guard let file = Self.file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(new) { SafeData.save(data, to: file) }
+        file.save()
     }
 
     /// Follows the payments (to spread new ones) and the calendar (to write

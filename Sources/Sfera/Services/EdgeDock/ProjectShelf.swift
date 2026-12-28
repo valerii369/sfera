@@ -135,23 +135,17 @@ final class ProjectShelfStore: ObservableObject {
         didSet { UserDefaults.standard.set(openLibrary?.uuidString, forKey: DefaultsKey.projectShelfLibrary) }
     }
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("shelves.json") }
+    private let file = RecordFile<[ProjectShelf]>("shelves.json")
 
     private init() {
-        if case .loaded(let saved) = SafeData.load([ProjectShelf].self, from: file) { shelves = saved }
+        if let saved = file.open(now: { [unowned self] in shelves }, replace: { [unowned self] in shelves = $0 }) { shelves = saved }
         let defaults = UserDefaults.standard
         tab = ProjectShelfKind(rawValue: defaults.string(forKey: DefaultsKey.projectShelfTab) ?? "") ?? .project
         openProject = defaults.string(forKey: DefaultsKey.projectShelfProject).flatMap(UUID.init(uuidString:))
         openLibrary = defaults.string(forKey: DefaultsKey.projectShelfLibrary).flatMap(UUID.init(uuidString:))
     }
 
-    private func save() {
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(shelves) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     // The newest first, the ones made before this order too.
     var projects: [ProjectShelf] { newestFirst(shelves.filter { $0.kind == .project && $0.finished == nil }) }
@@ -213,11 +207,13 @@ final class ProjectShelfStore: ObservableObject {
 
     /// The shelf and what it keeps go; its steps stay in «Фокус», without it.
     func delete(_ id: UUID) {
-        TaskStore.shared.detach(shelf: id)
-        shelves.removeAll { $0.id == id }
-        if openProject == id { openProject = nil }
-        if openLibrary == id { openLibrary = nil }
-        save()
+        Records.shared.together {
+            TaskStore.shared.detach(shelf: id)
+            shelves.removeAll { $0.id == id }
+            if openProject == id { openProject = nil }
+            if openLibrary == id { openLibrary = nil }
+            save()
+        }
     }
 
     // Folders
@@ -258,13 +254,15 @@ final class ProjectShelfStore: ObservableObject {
 
     /// A block with its steps to another project, on top and open.
     func moveBlock(_ block: UUID, from shelf: UUID, to other: UUID) {
-        guard shelf != other, var moved = self.shelf(shelf)?.blocks?.first(where: { $0.id == block }),
-              self.shelf(other) != nil else { return }
-        moved.open = true
-        // There first, so at no moment is it in neither.
-        amend(other) { $0.blocks = [moved] + ($0.blocks ?? []) }
-        TaskStore.shared.moveSteps(ofBlock: block, from: shelf, to: other)
-        amend(shelf) { $0.blocks?.removeAll { $0.id == block } }
+        Records.shared.together {
+            guard shelf != other, var moved = self.shelf(shelf)?.blocks?.first(where: { $0.id == block }),
+                  self.shelf(other) != nil else { return }
+            moved.open = true
+            // There first, so at no moment is it in neither.
+            amend(other) { $0.blocks = [moved] + ($0.blocks ?? []) }
+            TaskStore.shared.moveSteps(ofBlock: block, from: shelf, to: other)
+            amend(shelf) { $0.blocks?.removeAll { $0.id == block } }
+        }
     }
 
     func deleteBlock(_ shelf: UUID, _ block: UUID) {

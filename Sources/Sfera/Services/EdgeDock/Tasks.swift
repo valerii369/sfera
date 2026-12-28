@@ -474,23 +474,27 @@ final class TaskStore: ObservableObject {
 
     static let minuteChoices = [5, 10, 15, 20, 30, 45, 60]
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("tasks.json") }
+    private let file = RecordFile<[DayTask]>("tasks.json")
 
     func start() {
         guard !started else { return }
         started = true
-        if case .loaded(let saved) = SafeData.load([DayTask].self, from: file) { tasks = saved }
+        if let saved = file.open(now: { [unowned self] in tasks }, busy: { [unowned self] in editingID != nil },
+                                 replace: { [unowned self] in replace(with: $0) }) { tasks = saved }
         dayObserver = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil,
                                                              queue: .main) { [weak self] _ in self?.today = Date() }
     }
 
+    /// The tasks from outside: a countdown of one that is gone stops.
+    private func replace(with new: [DayTask]) {
+        tasks = new
+        if let running = NotchTimerService.shared.task?.id, !new.contains(where: { $0.id == running }) { NotchTimerService.shared.cancel() }
+        TaskCalendar.shared.sync()
+    }
+
     private func save() {
-        // Before the file is read, the list here is empty, not the person's.
-        guard started, let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(tasks) { SafeData.save(data, to: file) }
+        guard started else { return }
+        file.save()
         TaskCalendar.shared.sync()
     }
 
@@ -616,13 +620,15 @@ final class TaskStore: ObservableObject {
     }
 
     func delete(_ id: UUID) {
-        let gone = Set([id] + tasks.filter { $0.parentID == id }.map(\.id))
-        if tasks.contains(where: { $0.id == id && $0.programID != nil }) { SelfStore.shared.taskDeleted(id) }
-        if let running = NotchTimerService.shared.task?.id, gone.contains(running) { NotchTimerService.shared.cancel() }
-        let parent = tasks.first { $0.id == id }?.parentID
-        tasks.removeAll { gone.contains($0.id) }
-        if let parent { syncParent(parent) }
-        save()
+        Records.shared.together {
+            let gone = Set([id] + tasks.filter { $0.parentID == id }.map(\.id))
+            if tasks.contains(where: { $0.id == id && $0.programID != nil }) { SelfStore.shared.taskDeleted(id) }
+            if let running = NotchTimerService.shared.task?.id, gone.contains(running) { NotchTimerService.shared.cancel() }
+            let parent = tasks.first { $0.id == id }?.parentID
+            tasks.removeAll { gone.contains($0.id) }
+            if let parent { syncParent(parent) }
+            save()
+        }
     }
 
     func toggleCollapsed(_ id: UUID) {
@@ -632,14 +638,16 @@ final class TaskStore: ObservableObject {
     }
 
     func toggle(_ id: UUID) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        let done = tasks[index].isDone(on: today)
-        tasks[index].doneAt = done ? nil : Date()
-        // Ticked off by hand, its countdown is no longer needed.
-        if !done, NotchTimerService.shared.task?.id == id { NotchTimerService.shared.cancel() }
-        if let parent = tasks[index].parentID { syncParent(parent) }
-        save()
-        if tasks[index].programID != nil { SelfStore.shared.taskChanged(id, done: !done) }
+        Records.shared.together {
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+            let done = tasks[index].isDone(on: today)
+            tasks[index].doneAt = done ? nil : Date()
+            // Ticked off by hand, its countdown is no longer needed.
+            if !done, NotchTimerService.shared.task?.id == id { NotchTimerService.shared.cancel() }
+            if let parent = tasks[index].parentID { syncParent(parent) }
+            save()
+            if tasks[index].programID != nil { SelfStore.shared.taskChanged(id, done: !done) }
+        }
     }
 
     /// A statistics reset: ticks taken off, the tasks themselves kept. Self-work
@@ -655,13 +663,15 @@ final class TaskStore: ObservableObject {
 
     /// The island's countdown for it has run out.
     func finished(_ id: UUID) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        // A task with subtasks is done by them, not by its countdown.
-        guard !hasChildren(id) else { return }
-        tasks[index].doneAt = Date()
-        if let parent = tasks[index].parentID { syncParent(parent) }
-        save()
-        if tasks[index].programID != nil { SelfStore.shared.taskChanged(id, done: true) }
+        Records.shared.together {
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+            // A task with subtasks is done by them, not by its countdown.
+            guard !hasChildren(id) else { return }
+            tasks[index].doneAt = Date()
+            if let parent = tasks[index].parentID { syncParent(parent) }
+            save()
+            if tasks[index].programID != nil { SelfStore.shared.taskChanged(id, done: true) }
+        }
     }
 
     /// A self-work program's practice, each day, without minutes until set.

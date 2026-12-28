@@ -14,19 +14,13 @@ final class StateStore: ObservableObject {
     /// Drawn against: the day, and whether the last mark is still fresh.
     @Published private(set) var now = Date()
 
+    private let file = RecordFile<[StateEntry]>("state.json")
+
     private init() {
-        if case .loaded(let saved) = SafeData.load([StateEntry].self, from: file) { log = StateLog(saved) }
+        if let saved = file.open(now: { [unowned self] in log.entries }, replace: { [unowned self] in log = StateLog($0) }) { log = StateLog(saved) }
     }
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("state.json") }
-
-    private func save() {
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        if let data = try? encoder.encode(log.entries) { SafeData.save(data, to: file) }
-    }
+    private func save() { file.save() }
 
     var current: StateEntry? { log.current(now) }
     /// Newest first.

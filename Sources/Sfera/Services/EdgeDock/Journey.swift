@@ -135,10 +135,10 @@ final class DayJournal {
     static let shared = DayJournal()
     private(set) var days: [String: DayRecord] = [:]
 
-    private var file: URL? { DataFiles.folder?.appendingPathComponent("days.json") }
+    private let file = RecordFile<[String: DayRecord]>("days.json", format: [], follows: true)
 
     private init() {
-        if case .loaded(let saved) = SafeData.load([String: DayRecord].self, from: file) { days = saved }
+        if let saved = file.open(now: { [unowned self] in days }, replace: { [unowned self] in days = $0 }) { days = saved }
     }
 
     /// Writes today's tasks down; kept 60 days.
@@ -149,16 +149,13 @@ final class DayJournal {
         days[key] = record
         let oldest = SelfProgram.key(Date().addingTimeInterval(-60 * 86_400))
         days = days.filter { $0.key >= oldest }
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(days) { SafeData.save(data, to: file) }
+        file.save()
     }
 
     /// A statistics reset: the week's days forgotten.
     func clear() {
         days = [:]
-        guard let file else { return }
-        if let data = try? JSONEncoder().encode(days) { SafeData.save(data, to: file) }
+        file.save()
     }
 
     /// One day's three shares: tasks, practices, water; nil when nothing is known.
