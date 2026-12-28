@@ -258,13 +258,13 @@ enum NotchCapsuleTests {
             suite.expect(bare.height == pill.stripHeight && Layout.restingSize(.none, geometry: pill) == bare,
                          "the bare pill keeps the height chosen for it")
             for (name, size) in strips(pill) where name != "rest" {
-                suite.expect(size.height == pill.stripHeight + 4 && size.width >= bare.width,
-                             "\(name) has four points more height than the bare pill")
+                suite.expect(size.height == pill.stripHeight + 6 && size.width >= bare.width,
+                             "\(name) has six points more height than the bare pill")
             }
             let level = Layout.noticeContent(title: "Volume", detail: "60%", level: true)
             let volume = Layout.surface(content: level, maximum: Layout.Maximum.notice, geometry: pill)
-            suite.expect(abs(volume.width - Layout.side(pill) * 2 - level - (Layout.endPadding + 3) * 2) < 1,
-                         "and three points more at each end")
+            suite.expect(abs(volume.width - Layout.side(pill) * 2 - level - (Layout.endPadding + 4) * 2) < 1,
+                         "and four points more at each end")
             suite.expect(abs(Layout.artworkInset(pill) * 2 + Layout.artworkSide(pill) - Layout.rowBodyHeight(pill)) < 0.001
                          && Layout.pausedMusicHeight(pill) >= Layout.rowHeight(pill)
                          && Layout.largeTimerHeight(pill) > Layout.rowHeight(pill),
@@ -509,5 +509,17 @@ enum NotchCapsuleTests {
                      && symbols.allSatisfy { Layout.symbolDrop($0) == Layout.symbolDrop($0) }
                      && abs(Layout.symbolDrop("battery.100percent", weight: .regular)) < 1.5,
                      "every capsule symbol moves by less than a point and a half, the same each time")
+        // A row is centred by its ink: a narrow symbol leaves more of its slot
+        // empty than the text at the other end leaves of its frame.
+        let reading = Layout.RowEnd.text("60%", Layout.levelFont)
+        let mouse = Layout.RowEnd.symbol("computermouse.fill", slot: Layout.symbolWidth)
+        suite.expect(Layout.inkShift(first: .edge, last: .edge) == 0 && Layout.inkShift(first: mouse, last: reading) >= 1
+                     && Layout.inkShift(first: mouse, last: mouse) == 0
+                     && Layout.inkShift(first: .symbol("no.such.symbol"), last: .text("", Layout.levelFont)) == 0,
+                     "a row's ink is centred, not the frames around it")
+        suite.expect((0...59).allSatisfy {
+            Layout.inkShift(first: .edge, last: .text("1 ч \($0 < 10 ? "0" : "")\($0)", Layout.readingFont))
+                == Layout.inkShift(first: .edge, last: .text("1 ч 00", Layout.readingFont)) },
+                     "a passing minute never moves the row")
     }
 }

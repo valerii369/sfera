@@ -521,6 +521,28 @@ enum UpdateFeatureTests {
         suite.expect(!UpdateInstallerSupport.runsFromImmutableLocation(appPath: "/Volumes/ExternalSSD/Sfera.app",
                                                                  volumeIsReadOnly: { _ in false }),
                "apps on a writable external volume stay updatable in place")
+        // A start in the middle of an install quits, and only then.
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent("SferaInstallTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: support) }
+        let result = UpdateInstallerSupport.resultURL(bundleID: "local.sfera.tests", support: support)!
+        let progress = result.appendingPathExtension("progress")
+        try? FileManager.default.createDirectory(at: result.deletingLastPathComponent(), withIntermediateDirectories: true)
+        func running(_ step: String?, after seconds: TimeInterval = 0) -> Bool {
+            try? FileManager.default.removeItem(at: progress)
+            if let step { try? step.write(to: progress, atomically: true, encoding: .utf8) }
+            return UpdateInstallerSupport.installIsRunning(result: result, now: Date().addingTimeInterval(seconds))
+        }
+        suite.expect(running(UpdateInstallerSupport.quittingStep) && running("fail-swap\n") && running("fail-copy\n", after: 50),
+                     "the app opened while its installer works steps aside")
+        suite.expect(!running(nil) && !running("ok\n") && !running("fail-swap\n", after: 61) && !UpdateInstallerSupport.installIsRunning(result: nil),
+                     "the app opens as ever with no installer, after the swap, and a minute after an installer died")
+        let plist = support.appendingPathComponent("A.app/Contents/Info.plist")
+        try? FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for version in ["1.0.12", "1.0.13"] {
+            try? PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version], format: .xml, options: 0).write(to: plist)
+            suite.expect(UpdateInstallerSupport.installedVersion(at: support.appendingPathComponent("A.app").path) == version,
+                         "the version on disk is read afresh: \(version)")
+        }
         let ownSigner = #"identifier "local.valerii.sfera" and certificate root = H"00ff""#
         let installerScript = UpdateInstallerSupport.installerScript(requirement: ownSigner)
         suite.expect(installerScript.contains("VERIFY_REQ='" + ownSigner + "'")

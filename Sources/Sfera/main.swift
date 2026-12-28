@@ -3,6 +3,11 @@
 
 import AppKit
 
+// Opened while its installer is replacing it: the installer reopens the app.
+if UpdateInstallerSupport.installIsRunning(result: UpdateInstallerSupport.resultURL(bundleID: Bundle.main.bundleIdentifier)) {
+    exit(0)
+}
+
 Defaults.register()
 JarvisControl.registerAbsence()
 

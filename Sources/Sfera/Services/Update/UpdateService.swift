@@ -214,6 +214,13 @@ final class UpdateService: ObservableObject {
     func downloadAndInstall() {
         if (AppInfo.isDeveloperBuild || !AppInfo.hasUpdateFeed) { return }  // never replace the local dev build over itself
         guard let downloadURL else { return }
+        // The offered version is already on disk, and this is an older copy
+        // still running: it takes a reopening, not another download.
+        if case let .available(version) = state,
+           UpdateInstallerSupport.installedVersion(at: Bundle.main.bundlePath) == version {
+            FeatureRuntime.shared.relaunchApp()
+            return
+        }
         // Pre-flight BEFORE spending the download: a translocated app or one
         // running from a read-only volume (the mounted DMG) can never be
         // replaced in place, so say so now instead of after the download.
@@ -372,6 +379,7 @@ final class UpdateService: ObservableObject {
         }
         // Quit so the installer can replace the bundle; it relaunches us.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            Self.announceInstall()
             NSApp.terminate(nil)
         }
     }
@@ -394,6 +402,7 @@ final class UpdateService: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if granted {
+                    Self.announceInstall()
                     NSApp.terminate(nil)
                 } else {
                     // The user dismissed the admin prompt: keep the offer so
@@ -435,13 +444,13 @@ final class UpdateService: ObservableObject {
     /// that failed after the app quit is reported instead of looking like the
     /// update was simply ignored.
     private static var installResultURL: URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory,
-                                                  in: .userDomainMask).first,
-              let bundleID = Bundle.main.bundleIdentifier
-        else { return nil }
-        return base
-            .appendingPathComponent(bundleID, isDirectory: true)
-            .appendingPathComponent("update-install-result", isDirectory: false)
+        UpdateInstallerSupport.resultURL(bundleID: Bundle.main.bundleIdentifier)
+    }
+
+    /// From here until the installer is done, a start of the app quits at once.
+    private static func announceInstall() {
+        guard let progress = installResultURL?.appendingPathExtension("progress") else { return }
+        try? UpdateInstallerSupport.quittingStep.write(to: progress, atomically: true, encoding: .utf8)
     }
 
     private func consumeInstallResult() {

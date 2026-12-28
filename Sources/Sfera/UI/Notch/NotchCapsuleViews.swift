@@ -17,6 +17,9 @@ private struct NotchCapsuleRow<Content: View>: View {
     let geometry: NotchGeometry
     var leading: CGFloat? = nil
     var trailing: CGFloat? = nil
+    /// What the row begins and ends with, so that its ink is what is centred.
+    var first = CapsuleLayout.RowEnd.edge
+    var last = CapsuleLayout.RowEnd.edge
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -27,6 +30,7 @@ private struct NotchCapsuleRow<Content: View>: View {
             // A cover keeps to its round end: centred, the hair of width the
             // texts are measured with moved it away from the side.
             .frame(width: size.width, height: CapsuleLayout.rowHeight(geometry), alignment: leading == nil ? .center : .leading)
+            .offset(x: leading == nil ? -CapsuleLayout.inkShift(first: first, last: last) : 0)
             .foregroundStyle(.white)
     }
 }
@@ -38,6 +42,16 @@ private extension Text {
 
     func capsuleDetail() -> some View {
         font(Font(CapsuleLayout.detailFont as CTFont)).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+    }
+}
+
+private extension CapsuleLayout.RowEnd {
+    /// A symbol in the slot `NotchCapsuleSymbol` gives it.
+    static func slot(_ symbol: String) -> Self { .symbol(symbol, slot: CapsuleLayout.symbolWidth) }
+
+    /// What `NotchCapsuleCompanionMark` begins with.
+    static func companion(_ companion: NotchCompactActivity) -> Self {
+        companion == .downloads ? .slot("arrow.down.circle.fill") : .edge
     }
 }
 
@@ -156,7 +170,9 @@ struct NotchCapsuleNoticeView: View {
     }
 
     private var row: some View {
-        NotchCapsuleRow(size: size, geometry: geometry) {
+        let level = notice.level != nil && notice.notification == nil
+        return NotchCapsuleRow(size: size, geometry: geometry, first: level ? .slot(notice.symbol) : .edge,
+                               last: level ? .text(notice.detail, CapsuleLayout.levelFont) : .edge) {
             if let content = notice.notification {
                 banner(content)
             } else if let level = notice.level {
@@ -637,7 +653,9 @@ struct NotchCapsuleTimerStrip: View {
 
     private var small: some View {
         NotchCapsuleRow(size: size, geometry: geometry,
-                        leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil) {
+                        leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil,
+                        first: companion.map { .companion($0) } ?? .slot(symbol),
+                        last: .text(readingText, CapsuleLayout.readingFont)) {
             HStack(spacing: CapsuleLayout.markGap(companion)) {
                 mark
                 if timer.session.isRunning {
@@ -658,14 +676,21 @@ struct NotchCapsuleTimerStrip: View {
         if let companion {
             NotchCapsuleCompanionMark(companion: companion, geometry: geometry)
         } else {
-            NotchCapsuleSymbol(name: timer.session.completed ? "checkmark.circle" : timer.session.isPaused ? "pause.circle"
-                               : timer.session.countsUp ? "stopwatch" : "timer", tint: .orange)
+            NotchCapsuleSymbol(name: symbol, tint: .orange)
         }
     }
 
+    private var symbol: String {
+        timer.session.completed ? "checkmark.circle" : timer.session.isPaused ? "pause.circle"
+            : timer.session.countsUp ? "stopwatch" : "timer"
+    }
+
+    private var readingText: String {
+        NotchTimerSupport.compactText(for: timer.session, at: timer.now, locale: Locale(identifier: l10n.language.rawValue))
+    }
+
     private var reading: some View {
-        let text = NotchTimerSupport.compactText(for: timer.session, at: timer.now,
-                                                 locale: Locale(identifier: l10n.language.rawValue))
+        let text = readingText
         return Text(text)
             .font(Font(CapsuleLayout.readingFont as CTFont))
             .foregroundStyle(.orange)
@@ -728,7 +753,9 @@ struct NotchCapsuleDownloadStrip: View {
     var body: some View {
         let item = downloads.items.first { $0.active && !$0.completed }
         let name = item?.name ?? FeatureStrings.notchFiles(l10n.language).downloadsTitle
-        NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
+        NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry, first: .companion(.downloads),
+                        last: item?.fraction.map { .text($0.formatted(NotchDownloadSupport.percentFormat(l10n.language)),
+                                                         CapsuleLayout.smallFont) } ?? .edge) {
             HStack(spacing: CapsuleLayout.spacing) {
                 NotchCapsuleSymbol(name: "arrow.down.circle.fill")
                 Text(name).font(Font(CapsuleLayout.detailFont as CTFont)).lineLimit(1).truncationMode(.middle)
@@ -778,7 +805,12 @@ struct NotchCapsuleCalendarStrip: View {
                 let title = CapsuleLayout.calendarTitle(countdown, language: l10n.language)
                 let remaining = NotchCalendarSupport.countdownText(until: countdown.target, now: context.date)
                 NotchCapsuleRow(size: size, geometry: geometry,
-                                leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil) {
+                                leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil,
+                                first: companion.map { .companion($0) } ?? .edge,
+                                last: companion == nil
+                                    ? .text(NotchCalendarSupport.timeText(countdown, locale: l10n.language.formattingLocale()),
+                                            CapsuleLayout.smallFont)
+                                    : .text(remaining, CapsuleLayout.readingFont)) {
                     if let companion {
                         // Paired, what shares the capsule takes the title's place,
                         // and the title moves to the tooltip and VoiceOver.
@@ -871,7 +903,13 @@ struct NotchCapsuleKeepAwakeStrip: View {
 
     private func row(end: Date?, now: Date) -> some View {
         let tint = KeepAwakeIconTint.current.color ?? .white
-        return NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
+        let icon: CapsuleLayout.RowEnd = NotchKeepAwakeSupport.drawsAppMark ? .edge : .symbol(NotchKeepAwakeSupport.symbol)
+        let time: CapsuleLayout.RowEnd = end.map {
+            .text(NotchKeepAwakeSupport.compactText(until: $0, now: now, locale: Locale(identifier: l10n.language.rawValue)),
+                  CapsuleLayout.readingFont)
+        } ?? .symbol(NotchKeepAwakeSupport.openSymbol, size: CapsuleLayout.readingFont.pointSize)
+        return NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry, first: icon,
+                               last: NotchKeepAwakeSupport.showsTime() ? time : icon) {
             HStack(spacing: CapsuleLayout.spacing) {
                 // The icon can be wider than the slot other marks share; the
                 // capsule measures it as drawn.
@@ -916,7 +954,7 @@ struct NotchCapsuleCaptureStrip: View {
     let size: CGSize
 
     var body: some View {
-        NotchCapsuleRow(size: size, geometry: geometry) {
+        NotchCapsuleRow(size: size, geometry: geometry, first: .slot(symbol), last: .slot("chevron.down")) {
             HStack(spacing: CapsuleLayout.spacing) {
                 NotchCapsuleSymbol(name: symbol)
                 NotchCapsuleSymbol(name: "chevron.down")

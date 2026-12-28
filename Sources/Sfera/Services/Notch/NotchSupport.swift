@@ -892,8 +892,8 @@ enum NotchCapsuleLayout {
     /// Below the Pro XDR bar nothing bounds the capsule's height, so a row
     /// that shows something gets more room than the bare pill: this much in
     /// height, and this much more at each round end.
-    static let proXDRRowHeight: CGFloat = 4
-    static let proXDRRowPadding: CGFloat = 3
+    static let proXDRRowHeight: CGFloat = 6
+    static let proXDRRowPadding: CGFloat = 4
     static func rowHeight(_ geometry: NotchGeometry) -> CGFloat {
         geometry.stripHeight + (geometry.narrowPill ? proXDRRowHeight : 0)
     }
@@ -969,21 +969,60 @@ enum NotchCapsuleLayout {
         return size
     }
 
-    private static var symbolDrops: [String: CGFloat] = [:]
+    /// Where a symbol's ink lies in its frame: how far below the middle, and
+    /// what stays empty on its left and right.
+    struct SymbolInk { var drop: CGFloat = 0, left: CGFloat = 0, right: CGFloat = 0, width: CGFloat = 0 }
+    private static var symbolInks: [String: SymbolInk] = [:]
 
     /// How far a symbol's ink sits below the middle of its frame. SF Symbols
     /// hang low in their frames, a circle almost half a point, so centred by
     /// frame a timer looked a pixel low beside its centred digits. Measured
     /// once per symbol, from its own drawing.
     static func symbolDrop(_ name: String, size: CGFloat = symbolSize, weight: NSFont.Weight = .medium) -> CGFloat {
-        let key = "\(name) \(size) \(weight.rawValue)"
-        if let drop = symbolDrops[key] { return drop }
-        let drop = measuredSymbolDrop(name, size: size, weight: weight)
-        symbolDrops[key] = drop
-        return drop
+        symbolInk(name, size: size, weight: weight).drop
     }
 
-    private static func measuredSymbolDrop(_ name: String, size: CGFloat, weight: NSFont.Weight) -> CGFloat {
+    static func symbolInk(_ name: String, size: CGFloat = symbolSize, weight: NSFont.Weight = .medium) -> SymbolInk {
+        let key = "\(name) \(size) \(weight.rawValue)"
+        if let ink = symbolInks[key] { return ink }
+        let ink = measuredSymbolInk(name, size: size, weight: weight)
+        symbolInks[key] = ink
+        return ink
+    }
+
+    /// What a row begins or ends with, for its ink to be centred: frames and
+    /// slots keep some room of their own, a different one at each end, and a
+    /// row centred by them stood a pixel or more off the capsule's middle.
+    enum RowEnd {
+        /// Ink that fills its frame, such as an event's dot.
+        case edge
+        case symbol(String, size: CGFloat = symbolSize, slot: CGFloat? = nil)
+        case text(String, NSFont)
+
+        func gap(trailing: Bool) -> CGFloat {
+            switch self {
+            case .edge: return 0
+            case let .symbol(name, size, slot):
+                let ink = symbolInk(name, size: size)
+                return (trailing ? ink.right : ink.left) + (slot.map { ($0 - ink.width) / 2 } ?? 0)
+            case let .text(text, font):
+                // Digits by their shape: a passing minute never moves the row.
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: NotchSupport.readingShape(text), attributes: [.font: font]))
+                let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+                guard !ink.isNull, ink.width > 0 else { return 0 }
+                return trailing ? CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - ink.maxX : ink.minX
+            }
+        }
+    }
+
+    /// How far right of the middle a row's ink stands, in whole Retina pixels.
+    /// Half a pixel or less is what drawing on whole pixels takes anyway.
+    static func inkShift(first: RowEnd, last: RowEnd) -> CGFloat {
+        let uneven = first.gap(trailing: false) - last.gap(trailing: true)
+        return abs(uneven) <= 0.5 ? 0 : uneven.rounded() / 2
+    }
+
+    private static func measuredSymbolInk(_ name: String, size: CGFloat, weight: NSFont.Weight) -> SymbolInk {
         let scale: CGFloat = 4
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: weight)),
@@ -991,23 +1030,26 @@ enum NotchCapsuleLayout {
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((image.size.width * scale).rounded(.up)),
                                          pixelsHigh: Int((image.size.height * scale).rounded(.up)),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32) else { return 0 }
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32) else { return SymbolInk() }
         // In points before the context exists, so the drawing fills the pixels.
         rep.size = image.size
-        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return 0 }
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return SymbolInk() }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         image.draw(in: CGRect(origin: .zero, size: image.size))
         NSGraphicsContext.restoreGraphicsState()
-        guard let data = rep.bitmapData else { return 0 }
+        guard let data = rep.bitmapData else { return SymbolInk() }
         // Rows run from the top; a pixel counts once it is about a third inked.
-        var top: Int?, bottom = 0
+        var top: Int?, bottom = 0, left = rep.pixelsWide, right = 0
         for y in 0..<rep.pixelsHigh {
             let row = data + y * rep.bytesPerRow
-            if (0..<rep.pixelsWide).contains(where: { row[$0 * 4 + 3] > 80 }) { top = top ?? y; bottom = y + 1 }
+            for x in 0..<rep.pixelsWide where row[x * 4 + 3] > 80 {
+                top = top ?? y; bottom = y + 1; left = min(left, x); right = max(right, x + 1)
+            }
         }
-        guard let top else { return 0 }
-        return CGFloat(top + bottom) / 2 / scale - image.size.height / 2
+        guard let top else { return SymbolInk() }
+        return SymbolInk(drop: CGFloat(top + bottom) / 2 / scale - image.size.height / 2, left: CGFloat(left) / scale,
+                         right: max(0, image.size.width - CGFloat(right) / scale), width: image.size.width)
     }
 
     /// A cover sits in the capsule's round end, concentric with it.

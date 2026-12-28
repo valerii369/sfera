@@ -18,6 +18,40 @@ enum UpdateInstallerSupport {
         return trimmed
     }
 
+    /// Where the installer leaves its verdict, and the step it is on beside it.
+    static func resultURL(bundleID: String?, support: URL? = FileManager.default.urls(
+        for: .applicationSupportDirectory, in: .userDomainMask).first) -> URL? {
+        guard let bundleID, let support else { return nil }
+        return support.appendingPathComponent(bundleID, isDirectory: true)
+            .appendingPathComponent("update-install-result", isDirectory: false)
+    }
+
+    /// The step the app itself writes right before it quits for its installer,
+    /// so there is no moment between the two without a marker.
+    static let quittingStep = "fail-start"
+
+    /// Whether an installer is replacing the app right now. Anything may open
+    /// the app meanwhile, a command link for one: that would start the old copy
+    /// in the middle of the swap, and the installer's own reopening would only
+    /// bring that copy forward, an update that looks undone. The installer
+    /// renews its marker at every step, so one left by an installer that died
+    /// stops counting within a minute.
+    static func installIsRunning(result: URL?, now: Date = Date()) -> Bool {
+        guard let progress = result?.appendingPathExtension("progress"),
+              let step = try? String(contentsOf: progress, encoding: .utf8), installFailureCode(fromMarker: step) != nil,
+              let written = (try? FileManager.default.attributesOfItem(atPath: progress.path))?[.modificationDate] as? Date
+        else { return false }
+        return abs(now.timeIntervalSince(written)) < 60
+    }
+
+    /// The version of the bundle on disk, read past the running app's cache.
+    static func installedVersion(at bundlePath: String) -> String? {
+        let plist = URL(fileURLWithPath: bundlePath).appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plist),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        return info["CFBundleShortVersionString"] as? String
+    }
+
     /// The installer: waits for the app to exit, verifies and mounts the DMG,
     /// stages and verifies the new bundle, swaps it in and relaunches.
     /// Arguments: $1 app path, $2 dmg path, $3 pid to wait for,
@@ -62,7 +96,8 @@ enum UpdateInstallerSupport {
             if [ -n "$ASUSER" ] && [ "$(/usr/bin/id -u)" = "0" ]; then
                 /bin/launchctl asuser "$ASUSER" /usr/bin/open "$1" && return
             fi
-            /usr/bin/open "$1"
+            # A copy that was opened meanwhile and is just quitting refuses once.
+            /usr/bin/open "$1" || { sleep 1; /usr/bin/open "$1"; }
         }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
         note fail-dmg-verify

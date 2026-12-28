@@ -38,6 +38,7 @@ enum UpdateAdminInstallContract {
         let s = Text()
     }
     class Fixture {
+        static func announceInstall() { events.append("announce") }
         func abortInstall(dmgPath: String, offered: String?) { events.append("offer \(offered ?? "")") }
     }
 
@@ -53,8 +54,8 @@ enum UpdateAdminInstallContract {
             AdminShell.answer?(granted)
             DispatchQueue.main.flush()
             if granted {
-                suite.expect(events == ["prompt", "quit"],
-                             "an approved install quits")
+                suite.expect(events == ["prompt", "announce", "quit"],
+                             "an approved install says so before it quits")
             } else {
                 suite.expect(events == ["prompt", "offer 9.9.9"],
                              "a declined prompt keeps the update offer")
