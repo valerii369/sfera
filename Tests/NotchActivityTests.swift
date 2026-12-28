@@ -76,6 +76,10 @@ enum NotchActivityTests {
         suite.expect(text(60 * 60) == "1h00" && text(61 * 60) == "1h01" && text(8 * 3600) == "8h00"
                      && text(26 * 3600 + 5 * 60) == "26h05",
                      "hours read as the timer's do, past the timer's three hours")
+        let russian = NotchKeepAwakeSupport.compactText(until: now.addingTimeInterval(90 * 60), now: now, locale: Locale(identifier: "ru"))
+        suite.expect(russian == "1\u{00A0}ч\u{00A0}30"
+                     && NotchTimerSupport.compactHoursText(5700, locale: Locale(identifier: "ru")) == "1\u{00A0}ч\u{00A0}35",
+                     "hours read in Russian in a Russian island")
         suite.expect(text(59 * 60) == "59m" && text(1) == "1m" && text(0) == "1m" && text(-30) == "1m",
                      "the last minute, and an end the session has not reached yet, still read one minute")
         for seconds: TimeInterval in [1, 59.5, 60, 61, 1799.5, 3600, 3601, 28_800] {

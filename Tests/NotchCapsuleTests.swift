@@ -46,23 +46,23 @@ enum NotchCapsuleTests {
             ("rest", geometry.restingSize(showsContent: false)),
             ("music", Layout.musicSurface(title: "Song", geometry: geometry)),
             ("long music", Layout.musicSurface(title: long, geometry: geometry)),
-            ("timer", Layout.timerSurface(reading: "25min", companion: nil, downloadPercent: false,
+            ("timer", Layout.timerSurface(reading: "25min", companion: nil, downloadPercent: nil,
                                           geometry: geometry, language: language)),
             ("timer and download", Layout.timerSurface(reading: "1h02", companion: .downloads,
-                                                       downloadPercent: true, geometry: geometry, language: language)),
+                                                       downloadPercent: 0.64, geometry: geometry, language: language)),
             ("timer and music", Layout.timerSurface(reading: "9m", companion: .music,
-                                                    downloadPercent: false, geometry: geometry, language: language)),
+                                                    downloadPercent: nil, geometry: geometry, language: language)),
             ("timer and event", Layout.timerSurface(reading: "1h02", companion: .calendar,
-                                                    downloadPercent: false, geometry: geometry, language: language)),
-            ("event and download", Layout.calendarPairSurface(companion: .downloads, downloadPercent: true,
+                                                    downloadPercent: nil, geometry: geometry, language: language)),
+            ("event and download", Layout.calendarPairSurface(companion: .downloads, downloadPercent: 0.64,
                                                               geometry: geometry, language: language)),
-            ("event and music", Layout.calendarPairSurface(companion: .music, downloadPercent: false,
+            ("event and music", Layout.calendarPairSurface(companion: .music, downloadPercent: nil,
                                                            geometry: geometry, language: language)),
             ("keep awake", Layout.keepAwakeSurface(reading: "26h05", geometry: geometry)),
             ("keep awake without its time", Layout.keepAwakeSurface(reading: nil, showsTime: false, geometry: geometry)),
             ("keep awake without an end", Layout.keepAwakeSurface(reading: nil, geometry: geometry)),
-            ("download", Layout.downloadSurface(name: "Installer.dmg", hasProgress: true, geometry: geometry, language: language)),
-            ("long download", Layout.downloadSurface(name: long, hasProgress: false, geometry: geometry, language: language)),
+            ("download", Layout.downloadSurface(name: "Installer.dmg", progress: 0.64, geometry: geometry, language: language)),
+            ("long download", Layout.downloadSurface(name: long, progress: nil, geometry: geometry, language: language)),
             ("calendar", Layout.calendarSurface(title: "Design review", time: "· 19:15", geometry: geometry)),
             ("long calendar", Layout.calendarSurface(title: long, time: "→ 19:15", geometry: geometry)),
             ("capture", Layout.captureSurface(geometry: geometry)),
@@ -214,9 +214,9 @@ enum NotchCapsuleTests {
             suite.expect(other == volume, "a level notice keeps one width while the value changes: \(value)%")
         }
         for (first, second) in [("25min", "24min"), ("9m", "8m"), ("1h02", "1h59"), ("12:04", "59:59")] {
-            let a = Layout.timerSurface(reading: first, companion: nil, downloadPercent: false,
+            let a = Layout.timerSurface(reading: first, companion: nil, downloadPercent: nil,
                                         geometry: geometry, language: .enUS)
-            let b = Layout.timerSurface(reading: second, companion: nil, downloadPercent: false,
+            let b = Layout.timerSurface(reading: second, companion: nil, downloadPercent: nil,
                                         geometry: geometry, language: .enUS)
             suite.expect(a == b,
                          "a reading keeps its capsule while its digits change: \(first) and \(second)")
@@ -232,7 +232,7 @@ enum NotchCapsuleTests {
         let cover = Layout.artworkSide(geometry)
         suite.expect(abs(Layout.artworkInset(geometry) + cover / 2 - geometry.stripBodyHeight / 2) < 0.001 && cover >= 12,
                      "the cover is a circle concentric with the capsule's round end, an even gap inside it")
-        let eventAndMusic = Layout.calendarPairSurface(companion: .music, downloadPercent: false,
+        let eventAndMusic = Layout.calendarPairSurface(companion: .music, downloadPercent: nil,
                                                        geometry: geometry, language: .enUS)
         let eventAndMusicContent = Layout.artworkInset(geometry) + cover + Layout.groupSpacing + Layout.calendarClockWidth
             + Layout.endPadding
@@ -246,6 +246,45 @@ enum NotchCapsuleTests {
         suite.expect((geometry.stripBodyHeight - Layout.notificationIconSide(geometry)) / 2 >= 2
                      && (geometry.stripBodyHeight - Layout.barsHeight(geometry)) / 2 >= 4,
                      "a banner's icon and the music bars keep clear of the capsule's top and bottom")
+        // Below the Pro XDR bar a row that shows something has more room than
+        // the bare pill, which keeps its own size; in the bar nothing changes.
+        suite.expect(Layout.rowHeight(geometry) == geometry.stripHeight && Layout.padding(geometry) == Layout.endPadding,
+                     "a capsule inside the menu bar cannot outgrow it")
+        for height in [-6.0, -5, -3, 0, 10] {
+            let pill = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1920, height: 1243), safeAreaTop: 37.5, cameraWidth: 208,
+                                     menuBarHeight: 38, compactSideRoom: 800, silhouette: .capsule, barEdge: 0.5,
+                                     proXDR: NotchProXDRFit(width: -92, height: height, drop: 1))
+            let bare = pill.restingSize(showsContent: false)
+            suite.expect(bare.height == pill.stripHeight && Layout.restingSize(.none, geometry: pill) == bare,
+                         "the bare pill keeps the height chosen for it")
+            for (name, size) in strips(pill) where name != "rest" {
+                suite.expect(size.height == pill.stripHeight + 4 && size.width >= bare.width,
+                             "\(name) has four points more height than the bare pill")
+            }
+            let level = Layout.noticeContent(title: "Volume", detail: "60%", level: true)
+            let volume = Layout.surface(content: level, maximum: Layout.Maximum.notice, geometry: pill)
+            suite.expect(abs(volume.width - Layout.side(pill) * 2 - level - (Layout.endPadding + 3) * 2) < 1,
+                         "and three points more at each end")
+            suite.expect(abs(Layout.artworkInset(pill) * 2 + Layout.artworkSide(pill) - Layout.rowBodyHeight(pill)) < 0.001
+                         && Layout.pausedMusicHeight(pill) >= Layout.rowHeight(pill)
+                         && Layout.largeTimerHeight(pill) > Layout.rowHeight(pill),
+                         "a cover still fills the round end, and the tall capsules stay the taller ones")
+            // Timer and song in one card: the first button and the cover are
+            // as far from the card's side as from its top and bottom.
+            let card = Layout.stackedTimerMusic(timer: Layout.largeTimerSurface(label: "Timer", clock: "25:00", geometry: pill),
+                                                music: Layout.largeMusicSurface(title: "Song", artist: "Artist", geometry: pill), geometry: pill)
+            let edge = NotchLayout.shoulder(height: card.height)
+            let button = Layout.stackedLead(Layout.largeTimerSide(pill), height: card.height) + Layout.largeTimerSide(pill) + Layout.largeTimerInset - edge
+            let cover = Layout.stackedLead(Layout.largeMusicSide(pill), height: card.height) + Layout.largeMusicSide(pill) + Layout.largeMusicInset - edge
+            let above = Layout.stackedInset + (Layout.largeTimerBody(pill) - Layout.largeTimerButton(pill)) / 2
+            let below = Layout.stackedInset + (Layout.largeMusicBody(pill) - Layout.largeMusicArtwork(pill)) / 2
+            suite.expect(abs(button - above) < 0.001 && abs(cover - below) < 0.001,
+                         "the card's round buttons and cover keep one gap on every side: \(button) \(above), \(cover) \(below)")
+        }
+        // A percentage takes the room of its own digits, not of 100%.
+        let percents = [0.04, 0.05, 0.64, 0.99, 1].map { Layout.downloadPercentWidth($0, .ru) }
+        suite.expect(percents[0] == percents[1] && percents[1] < percents[2] && percents[2] == percents[3] && percents[3] < percents[4],
+                     "a download's percentage moves the capsule only when it gains a digit")
         // Crowded menus narrow every capsule to what they leave, and the bare
         // capsule stays whole.
         let crowded = capsule(bar: 24, room: 10)

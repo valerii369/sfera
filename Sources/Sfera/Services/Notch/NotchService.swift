@@ -953,14 +953,14 @@ final class NotchService: ObservableObject {
             }
             return layout.timerSurface(reading: NotchTimerSupport.compactText(for: timer.session, at: timer.now,
                                                                               locale: Locale(identifier: language.rawValue)),
-                                       companion: companion, downloadPercent: download?.fraction != nil, geometry: geometry, language: language)
+                                       companion: companion, downloadPercent: download?.fraction, geometry: geometry, language: language)
         case .downloads:
             return layout.downloadSurface(name: download?.name ?? FeatureStrings.notchFiles(language).downloadsTitle,
-                                          hasProgress: download?.fraction != nil, geometry: geometry, language: language)
+                                          progress: download?.fraction, geometry: geometry, language: language)
         case .calendar:
             guard let countdown = NotchCalendarService.shared.countdown else { return geometry.restingSize(showsContent: false) }
             if let companion {
-                return layout.calendarPairSurface(companion: companion, downloadPercent: download?.fraction != nil, geometry: geometry,
+                return layout.calendarPairSurface(companion: companion, downloadPercent: download?.fraction, geometry: geometry,
                                                   language: language)
             }
             return layout.calendarSurface(title: layout.calendarTitle(countdown, language: language),
@@ -2479,8 +2479,9 @@ final class NotchService: ObservableObject {
             if compactCompanion == .music {
                 // The canvas is flipped: the card's top row starts at its inset.
                 let inset = NotchCapsuleLayout.stackedInset
-                activationRect = CGRect(x: skip + inset, y: inset,
-                                        width: max(0, size.width - skip - end - (end > 0 ? inset * 2 : 0)),
+                let lead = NotchCapsuleLayout.stackedLead(NotchCapsuleLayout.largeTimerSide(geometry), height: size.height)
+                activationRect = CGRect(x: skip + lead, y: inset,
+                                        width: max(0, size.width - skip - end - (end > 0 ? lead * 2 : lead)),
                                         height: NotchCapsuleLayout.largeTimerHeight(geometry))
             }
         }

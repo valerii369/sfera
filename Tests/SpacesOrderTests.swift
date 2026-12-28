@@ -577,8 +577,10 @@ enum SpacesOrderTests {
                                                        object: nil)
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
         }
+        // The watch reads again on every notice until its reply is accepted on
+        // main, so a busy Mac may read more than the two times it needs.
         suite.expect(defaults.object(forKey: marker) == nil && !defaults.bool(forKey: enabled)
-                     && dock.events.isEmpty && dock.value == .on && dock.reads == 2,
+                     && dock.events.isEmpty && dock.value == .on && dock.reads >= 2,
                      "a Space change after rearranging is turned back on turns the feature off")
 
         // Letting go publishes the toggle on main and clears recovery on the service queue.

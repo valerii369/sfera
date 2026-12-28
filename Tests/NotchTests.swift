@@ -1647,9 +1647,9 @@ enum NotchTests {
         for fit in [-160.0, -100, 0, 120] {
             let pill = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1728, height: 1117), safeAreaTop: 37, cameraWidth: 185,
                                      menuBarHeight: 37, silhouette: .capsule, proXDR: NotchProXDRFit(width: fit, height: -3, drop: 0))
-            let bare = pill.restingSize(showsContent: false), side = NotchCapsuleLayout.side(pill) + NotchCapsuleLayout.endPadding
+            let bare = pill.restingSize(showsContent: false), side = NotchCapsuleLayout.side(pill) + NotchCapsuleLayout.padding(pill)
             let charged = NotchCapsuleLayout.restingSize(.battery, geometry: pill)
-            suite.expect(NotchCapsuleLayout.restingSize(.none, geometry: pill) == bare && charged.height == bare.height
+            suite.expect(NotchCapsuleLayout.restingSize(.none, geometry: pill) == bare && charged.height == NotchCapsuleLayout.rowHeight(pill)
                          && charged.width - side * 2 >= 26 + NotchCapsuleLayout.width("100%", font: NotchCapsuleLayout.smallFont),
                          "the resting pill holds the whole battery and its charge at width \(fit)")
         }

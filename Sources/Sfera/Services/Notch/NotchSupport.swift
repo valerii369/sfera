@@ -889,6 +889,20 @@ struct NotchActivitySelection {
 enum NotchCapsuleLayout {
     /// From the capsule's round end to its first and last content.
     static let endPadding: CGFloat = 8
+    /// Below the Pro XDR bar nothing bounds the capsule's height, so a row
+    /// that shows something gets more room than the bare pill: this much in
+    /// height, and this much more at each round end.
+    static let proXDRRowHeight: CGFloat = 4
+    static let proXDRRowPadding: CGFloat = 3
+    static func rowHeight(_ geometry: NotchGeometry) -> CGFloat {
+        geometry.stripHeight + (geometry.narrowPill ? proXDRRowHeight : 0)
+    }
+    static func rowBodyHeight(_ geometry: NotchGeometry) -> CGFloat {
+        geometry.stripBodyHeight + (geometry.narrowPill ? proXDRRowHeight : 0)
+    }
+    static func padding(_ geometry: NotchGeometry) -> CGFloat {
+        endPadding + (geometry.narrowPill ? proXDRRowPadding : 0)
+    }
     /// Between a mark and its text.
     static let spacing: CGFloat = 6
     /// Between a title and its detail, or between two groups.
@@ -941,7 +955,7 @@ enum NotchCapsuleLayout {
         case .battery: shown = batteryWidth + 5 + width("100%", font: smallFont)
         case .music: shown = artworkSide(geometry) + 5 + barsWidth
         }
-        return (shown + (side(geometry) + endPadding) * 2).rounded(.up)
+        return (shown + (side(geometry) + padding(geometry)) * 2).rounded(.up)
     }
     /// The battery symbol at the resting size, its bolt included.
     static let batteryWidth: CGFloat = 26
@@ -949,7 +963,9 @@ enum NotchCapsuleLayout {
     /// The bare capsule, widened when what it shows would not fit.
     static func restingSize(_ content: NotchIdleContent, geometry: NotchGeometry) -> CGSize {
         var size = geometry.restingSize(showsContent: false)
+        guard content != .none else { return size }
         size.width = max(size.width, restingWidth(content, geometry: geometry))
+        size.height = rowHeight(geometry)
         return size
     }
 
@@ -995,11 +1011,11 @@ enum NotchCapsuleLayout {
     }
 
     /// A cover sits in the capsule's round end, concentric with it.
-    static func artworkSide(_ geometry: NotchGeometry) -> CGFloat { max(0, geometry.stripBodyHeight - 6) }
-    static func artworkInset(_ geometry: NotchGeometry) -> CGFloat { (geometry.stripBodyHeight - artworkSide(geometry)) / 2 }
+    static func artworkSide(_ geometry: NotchGeometry) -> CGFloat { max(0, rowBodyHeight(geometry) - 6) }
+    static func artworkInset(_ geometry: NotchGeometry) -> CGFloat { (rowBodyHeight(geometry) - artworkSide(geometry)) / 2 }
 
     /// The capsule's side within its surface, as `capsuleBody` places it.
-    static func side(_ geometry: NotchGeometry) -> CGFloat { NotchLayout.shoulder(height: geometry.stripHeight) }
+    static func side(_ geometry: NotchGeometry) -> CGFloat { NotchLayout.shoulder(height: rowHeight(geometry)) }
 
     /// The widest surface the bar leaves: the display less its margins, and
     /// the menus' free space on both sides of the capsule's middle.
@@ -1013,13 +1029,15 @@ enum NotchCapsuleLayout {
     /// The surface around a row `content` wide between `leading` and
     /// `trailing` insets from the capsule's ends, on whole points like the
     /// window around it.
-    static func surface(content: CGFloat, leading: CGFloat = endPadding, trailing: CGFloat = endPadding,
+    static func surface(content: CGFloat, leading: CGFloat? = nil, trailing: CGFloat? = nil,
                         maximum: CGFloat, geometry: NotchGeometry) -> CGSize {
-        let side = side(geometry)
+        let side = side(geometry), padding = padding(geometry)
+        // The extra room at the ends is not taken from what the row may show.
+        let maximum = maximum + (padding - endPadding) * 2
         let resting = geometry.restingSize(showsContent: false).width
         let limit = max(resting, min(maximum + side * 2, availableWidth(geometry)).rounded(.down))
-        let wanted = (max(0, content.isFinite ? content : 0) + leading + trailing + side * 2).rounded(.up)
-        return CGSize(width: min(limit, max(resting, wanted)), height: geometry.stripHeight)
+        let wanted = (max(0, content.isFinite ? content : 0) + (leading ?? padding) + (trailing ?? padding) + side * 2).rounded(.up)
+        return CGSize(width: min(limit, max(resting, wanted)), height: rowHeight(geometry))
     }
 
     // MARK: Large music (Pro XDR)
@@ -1150,8 +1168,17 @@ enum NotchCapsuleLayout {
     static func stackedTimerMusic(timer: CGSize, music: CGSize, geometry: NotchGeometry) -> CGSize {
         let musicMinimum = largeMusicSide(geometry) * 2 + largeMusicInset + largeMusicArtwork(geometry)
             + largeMusicTextGap + 70 + 14 + largeMusicControls + largeMusicTrailing
-        return CGSize(width: max(timer.width, min(music.width, musicMinimum.rounded(.up))) + stackedInset * 2,
-                      height: timer.height + music.height + stackedInset * 2)
+        let height = timer.height + music.height + stackedInset * 2
+        let timerLead = stackedLead(largeTimerSide(geometry), height: height)
+        let musicLead = stackedLead(largeMusicSide(geometry), height: height)
+        return CGSize(width: max(timer.width + timerLead * 2, min(music.width, musicMinimum.rounded(.up)) + musicLead * 2).rounded(.up),
+                      height: height)
+    }
+    /// How far a row drawn with `rowSide` shoulders sits from the side of a
+    /// card this tall. The card's own shoulders are wider: with the inset
+    /// alone, its buttons and cover stood nearer to the side than to the top.
+    static func stackedLead(_ rowSide: CGFloat, height: CGFloat) -> CGFloat {
+        stackedInset + max(0, NotchLayout.shoulder(height: height) - rowSide)
     }
     /// The card's corners are rounder than a single row's ends, so both rows
     /// sit this far inside it.
@@ -1205,7 +1232,7 @@ enum NotchCapsuleLayout {
         return CGSize(width: min(availableWidth(geometry), width.rounded(.up)), height: height)
     }
 
-    static func barsHeight(_ geometry: NotchGeometry) -> CGFloat { min(16, max(6, geometry.stripBodyHeight - 8)) }
+    static func barsHeight(_ geometry: NotchGeometry) -> CGFloat { min(16, max(6, rowBodyHeight(geometry) - 8)) }
 
     /// A level's reading keeps the room of its widest value, so its meter
     /// stays put while the value changes.
@@ -1213,8 +1240,10 @@ enum NotchCapsuleLayout {
         max(width(detail, font: levelFont), width("100%", font: levelFont))
     }
 
-    static func downloadPercentWidth(_ language: AppLanguage) -> CGFloat {
-        width((1.0).formatted(NotchDownloadSupport.percentFormat(language)), font: smallFont)
+    /// Measured by its shape, as a timer's reading is: room kept for 100%
+    /// left a hole before every shorter percentage.
+    static func downloadPercentWidth(_ fraction: Double, _ language: AppLanguage) -> CGFloat {
+        width(NotchSupport.readingShape(fraction.formatted(NotchDownloadSupport.percentFormat(language))), font: smallFont)
     }
 
     static func calendarTitle(_ countdown: NotchCalendarCountdown, language: AppLanguage) -> String {
@@ -1237,7 +1266,7 @@ enum NotchCapsuleLayout {
             + (messageWidth > 0 ? groupSpacing + messageWidth : 0)
     }
 
-    static func notificationIconSide(_ geometry: NotchGeometry) -> CGFloat { min(16, max(0, geometry.stripBodyHeight - 4)) }
+    static func notificationIconSide(_ geometry: NotchGeometry) -> CGFloat { min(16, max(0, rowBodyHeight(geometry) - 4)) }
 
     // MARK: Jarvis's answer
     // An answer from Jarvis is read, not glanced at: its capsule is half as
@@ -1288,7 +1317,7 @@ enum NotchCapsuleLayout {
     static let proXDRMusicMinimum: CGFloat = 260
 
     static func musicSurface(title: String?, geometry: NotchGeometry) -> CGSize {
-        let named = title.map { endPadding + width($0, font: titleFont) + endPadding } ?? endPadding
+        let named = title.map { padding(geometry) + width($0, font: titleFont) + padding(geometry) } ?? padding(geometry)
         var content = artworkSide(geometry) + named + barsWidth
         // Pro XDR always names the song and keeps a wide, readable pill.
         if geometry.narrowPill { content = max(content, proXDRMusicMinimum) }
@@ -1299,11 +1328,11 @@ enum NotchCapsuleLayout {
     /// A timer's mark, or the mark of what shares the capsule with a timer
     /// or an event: a download's arrow and percentage,
     /// the cover or the event's dot and countdown.
-    static func timerMarkWidth(companion: NotchCompactActivity?, downloadPercent: Bool,
+    static func timerMarkWidth(companion: NotchCompactActivity?, downloadPercent: Double?,
                                geometry: NotchGeometry, language: AppLanguage) -> CGFloat {
         switch companion {
         case .downloads:
-            return symbolWidth + (downloadPercent ? markSpacing + downloadPercentWidth(language) : 0)
+            return symbolWidth + (downloadPercent.map { markSpacing + downloadPercentWidth($0, language) } ?? 0)
         case .music: return artworkSide(geometry)
         case .calendar: return calendarClockWidth
         default: return symbolWidth
@@ -1319,23 +1348,23 @@ enum NotchCapsuleLayout {
 
     /// A timer's reading beside its mark, measured by its shape, so the
     /// capsule only moves when a character comes or goes.
-    static func timerSurface(reading: String, companion: NotchCompactActivity?, downloadPercent: Bool, geometry: NotchGeometry, language: AppLanguage) -> CGSize {
+    static func timerSurface(reading: String, companion: NotchCompactActivity?, downloadPercent: Double?, geometry: NotchGeometry, language: AppLanguage) -> CGSize {
         let mark = timerMarkWidth(companion: companion, downloadPercent: downloadPercent,
                                   geometry: geometry, language: language)
         let content = mark + markGap(companion) + width(NotchSupport.readingShape(reading), font: readingFont)
-        return surface(content: content, leading: companion == .music ? artworkInset(geometry) : endPadding,
+        return surface(content: content, leading: companion == .music ? artworkInset(geometry) : nil,
                        maximum: Maximum.activity, geometry: geometry)
     }
 
     /// An event beside what shares the capsule with it: that activity's
     /// mark, then the event's dot and countdown. Its title moves to the
     /// tooltip and VoiceOver.
-    static func calendarPairSurface(companion: NotchCompactActivity, downloadPercent: Bool,
+    static func calendarPairSurface(companion: NotchCompactActivity, downloadPercent: Double?,
                                     geometry: NotchGeometry, language: AppLanguage) -> CGSize {
         let mark = timerMarkWidth(companion: companion, downloadPercent: downloadPercent,
                                   geometry: geometry, language: language)
         return surface(content: mark + markGap(.calendar) + calendarClockWidth,
-                       leading: companion == .music ? artworkInset(geometry) : endPadding,
+                       leading: companion == .music ? artworkInset(geometry) : nil,
                        maximum: Maximum.activity, geometry: geometry)
     }
 
@@ -1352,9 +1381,9 @@ enum NotchCapsuleLayout {
 
     /// A download's arrow and name, then its meter and percentage, or a
     /// spinner until its size is known.
-    static func downloadSurface(name: String, hasProgress: Bool, geometry: NotchGeometry, language: AppLanguage) -> CGSize {
-        let progress = hasProgress ? groupSpacing + downloadMeterWidth + spacing + downloadPercentWidth(language)
-            : spacing + spinnerWidth
+    static func downloadSurface(name: String, progress fraction: Double?, geometry: NotchGeometry, language: AppLanguage) -> CGSize {
+        let progress = fraction.map { groupSpacing + downloadMeterWidth + spacing + downloadPercentWidth($0, language) }
+            ?? spacing + spinnerWidth
         let content = symbolWidth + spacing + width(name, font: detailFont) + progress
         return surface(content: content, maximum: Maximum.download, geometry: geometry)
     }

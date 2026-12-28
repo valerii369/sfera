@@ -274,20 +274,22 @@ enum NotchTimerSupport {
 
     /// Hours read as "1h35", never "1:35", which beside the minute clock
     /// would pass for one minute and thirty five seconds.
-    static func hoursText(hours: Int, minutes: Int) -> String {
-        String(format: "%dh%02d", hours, minutes)
+    static func hoursText(hours: Int, minutes: Int, locale: Locale? = nil) -> String {
+        // Unbreakable spaces: the reading is one word of a strip.
+        locale?.language.languageCode?.identifier == "ru"
+            ? String(format: "%d\u{00A0}ч\u{00A0}%02d", hours, minutes) : String(format: "%dh%02d", hours, minutes)
     }
 
-    static func compactHoursText(_ remaining: TimeInterval) -> String {
+    static func compactHoursText(_ remaining: TimeInterval, locale: Locale? = nil) -> String {
         let seconds = wholeSeconds(remaining, limit: timerLimit, rounded: .down)
-        return hoursText(hours: seconds / 3600, minutes: seconds / 60 % 60)
+        return hoursText(hours: seconds / 3600, minutes: seconds / 60 % 60, locale: locale)
     }
 
     /// The compact strip keeps a stopwatch's seconds, the reading that shows
     /// it is alive, until hours take their place.
-    static func compactStopwatchText(_ elapsed: TimeInterval) -> String {
+    static func compactStopwatchText(_ elapsed: TimeInterval, locale: Locale? = nil) -> String {
         let seconds = wholeSeconds(elapsed, limit: stopwatchLimit, rounded: .down)
-        return seconds >= 3600 ? hoursText(hours: seconds / 3600, minutes: seconds / 60 % 60) : clockText(seconds: seconds)
+        return seconds >= 3600 ? hoursText(hours: seconds / 3600, minutes: seconds / 60 % 60, locale: locale) : clockText(seconds: seconds)
     }
 
     static func clockText(for session: NotchTimerSession, at now: TimeInterval) -> String {
@@ -305,8 +307,8 @@ enum NotchTimerSupport {
 
     static func compactText(for session: NotchTimerSession, at now: TimeInterval, locale: Locale) -> String {
         let reading = session.reading(at: now)
-        if session.countsUp { return compactStopwatchText(reading) }
-        return reading >= 3600 ? compactHoursText(reading) : compactText(reading, locale: locale)
+        if session.countsUp { return compactStopwatchText(reading, locale: locale) }
+        return reading >= 3600 ? compactHoursText(reading, locale: locale) : compactText(reading, locale: locale)
     }
 
     /// Seconds until the reading next crosses a whole second. A tick every

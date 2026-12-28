@@ -15,16 +15,18 @@ private typealias CapsuleLayout = NotchCapsuleLayout
 private struct NotchCapsuleRow<Content: View>: View {
     let size: CGSize
     let geometry: NotchGeometry
-    var leading = CapsuleLayout.endPadding
-    var trailing = CapsuleLayout.endPadding
+    var leading: CGFloat? = nil
+    var trailing: CGFloat? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let side = CapsuleLayout.side(geometry)
+        let side = CapsuleLayout.side(geometry), padding = CapsuleLayout.padding(geometry)
         content()
-            .padding(.leading, side + leading)
-            .padding(.trailing, side + trailing)
-            .frame(width: size.width, height: geometry.stripHeight)
+            .padding(.leading, side + (leading ?? padding))
+            .padding(.trailing, side + (trailing ?? padding))
+            // A cover keeps to its round end: centred, the hair of width the
+            // texts are measured with moved it away from the side.
+            .frame(width: size.width, height: CapsuleLayout.rowHeight(geometry), alignment: leading == nil ? .center : .leading)
             .foregroundStyle(.white)
     }
 }
@@ -458,7 +460,7 @@ struct NotchCapsuleMusicStrip: View {
                     if named { Text(title).capsuleTitle().truncationMode(.tail).transition(.opacity) }
                     else { Color.clear }
                 }
-                .padding(.horizontal, CapsuleLayout.endPadding)
+                .padding(.horizontal, CapsuleLayout.padding(geometry))
                 .frame(maxWidth: .infinity, alignment: geometry.narrowPill ? .leading : .center)
                 ZStack {
                     NotchLiveEqualizerBars(isPlaying: playing && !showsControl,
@@ -474,7 +476,7 @@ struct NotchCapsuleMusicStrip: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showsControl)
-                .padding(.trailing, CapsuleLayout.endPadding)
+                .padding(.trailing, CapsuleLayout.padding(geometry))
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onHover { if live { service.hoverMusicStrip(.bars, entered: $0) } }
@@ -512,14 +514,15 @@ struct NotchCapsuleTimerStrip: View {
                 let inset = CapsuleLayout.stackedInset
                 let timerHeight = CapsuleLayout.largeTimerHeight(geometry)
                     + (timer.breath != nil ? CapsuleLayout.largeTimerRingBlock(geometry) : 0)
-                let rowWidth = card.width - inset * 2
+                let timerWidth = card.width - CapsuleLayout.stackedLead(CapsuleLayout.largeTimerSide(geometry), height: card.height) * 2
+                let musicWidth = card.width - CapsuleLayout.stackedLead(CapsuleLayout.largeMusicSide(geometry), height: card.height) * 2
                 VStack(spacing: 0) {
-                    large(height: timerHeight, width: rowWidth, inCard: true)
+                    large(height: timerHeight, width: timerWidth, inCard: true)
                     NotchCapsuleMusicStrip(service: service,
-                                           size: CGSize(width: rowWidth, height: card.height - inset * 2 - timerHeight),
+                                           size: CGSize(width: musicWidth, height: card.height - inset * 2 - timerHeight),
                                            displayGeometry: displayGeometry, interactive: displayGeometry == nil)
                 }
-                .padding(inset)
+                .padding(.vertical, inset)
                 .frame(width: card.width, height: card.height)
                 .frame(width: size.width, height: size.height, alignment: .top)
             } else {
@@ -634,7 +637,7 @@ struct NotchCapsuleTimerStrip: View {
 
     private var small: some View {
         NotchCapsuleRow(size: size, geometry: geometry,
-                        leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : CapsuleLayout.endPadding) {
+                        leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil) {
             HStack(spacing: CapsuleLayout.markGap(companion)) {
                 mark
                 if timer.session.isRunning {
@@ -695,7 +698,7 @@ private struct NotchCapsuleCompanionMark: View {
                 if let fraction = downloads.items.first(where: { $0.active && !$0.completed })?.fraction {
                     Text(fraction, format: NotchDownloadSupport.percentFormat(l10n.language))
                         .font(Font(CapsuleLayout.smallFont as CTFont)).lineLimit(1)
-                        .frame(width: CapsuleLayout.downloadPercentWidth(l10n.language), alignment: .trailing)
+                        .frame(width: CapsuleLayout.downloadPercentWidth(fraction, l10n.language), alignment: .trailing)
                 }
             }
         case .music:
@@ -736,7 +739,7 @@ struct NotchCapsuleDownloadStrip: View {
                     Text(fraction, format: NotchDownloadSupport.percentFormat(l10n.language))
                         .font(Font(CapsuleLayout.smallFont as CTFont))
                         .lineLimit(1)
-                        .frame(width: CapsuleLayout.downloadPercentWidth(l10n.language), alignment: .trailing)
+                        .frame(width: CapsuleLayout.downloadPercentWidth(fraction, l10n.language), alignment: .trailing)
                 } else {
                     ProgressView().controlSize(.mini).frame(width: CapsuleLayout.spinnerWidth)
                 }
@@ -775,7 +778,7 @@ struct NotchCapsuleCalendarStrip: View {
                 let title = CapsuleLayout.calendarTitle(countdown, language: l10n.language)
                 let remaining = NotchCalendarSupport.countdownText(until: countdown.target, now: context.date)
                 NotchCapsuleRow(size: size, geometry: geometry,
-                                leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : CapsuleLayout.endPadding) {
+                                leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : nil) {
                     if let companion {
                         // Paired, what shares the capsule takes the title's place,
                         // and the title moves to the tooltip and VoiceOver.
