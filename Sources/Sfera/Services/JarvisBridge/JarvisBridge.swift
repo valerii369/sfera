@@ -167,6 +167,8 @@ enum JarvisBridge {
         case scratchpadAdd = "scratchpad/add"
         case projectsOpen = "projects/open"
         case projectsStep = "projects/step"
+        case projectsCreate = "projects/create"
+        case projectsPoint = "projects/point"
         case paymentsAdd = "payments/add"
         case paymentsToday = "payments/today"
         case paymentsDelete = "payments/delete"
@@ -263,6 +265,8 @@ enum JarvisBridge {
         case .ideasSend: done(ideasSend(query))
         case .ideasUpdate: done(ideasUpdate(query))
         case .projectsStep: done(projectsStep(query))
+        case .projectsCreate: done(projectsCreate(query))
+        case .projectsPoint: done(projectsPoint(query))
         case .paymentsAdd: done(paymentsAdd(query))
         case .paymentsToday: done(paymentsDay(query))
         case .paymentsDelete: done(paymentsDelete(query))

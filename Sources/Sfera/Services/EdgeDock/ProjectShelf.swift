@@ -96,6 +96,11 @@ struct ProjectShelf: Codable, Identifiable, Equatable {
     var blockList: [ProjectShelfBlock] { (blocks ?? []).sorted { $0.created > $1.created } }
     /// The card of steps in no block, open.
     var looseOpen: Bool?
+    /// What the project is about, point by point: a short title and its own
+    /// words. Kept in order, never among the steps of «Фокус».
+    var points: [ProjectShelfItem]?
+    var pointList: [ProjectShelfItem] { points ?? [] }
+    var pointsFolded: Bool?
     /// A finished project: kept, out of the way.
     var finished: Date?
     var created = Date()
@@ -303,8 +308,20 @@ final class ProjectShelfStore: ObservableObject {
         return note.id
     }
 
+    /// A project's next point, last in its list.
+    @discardableResult
+    func addPoint(_ shelf: UUID, title: String = "", body: String = "") -> UUID {
+        let point = ProjectShelfItem(url: nil, title: title, body: body)
+        amend(shelf) { $0.points = $0.pointList + [point]; $0.pointsFolded = nil }
+        return point.id
+    }
+
+    func togglePoints(_ shelf: UUID) { amend(shelf) { $0.pointsFolded = !($0.pointsFolded ?? false) } }
+
+    /// Something in a folder, or one of the project's points.
     func item(_ shelf: UUID, _ id: UUID) -> ProjectShelfItem? {
-        self.shelf(shelf)?.folders.lazy.flatMap(\.items).first { $0.id == id }
+        guard let shelf = self.shelf(shelf) else { return nil }
+        return shelf.folders.lazy.flatMap(\.items).first { $0.id == id } ?? shelf.pointList.first { $0.id == id }
     }
 
     func amendItem(_ shelf: UUID, _ item: UUID, _ change: (inout ProjectShelfItem) -> Void) {
@@ -312,11 +329,15 @@ final class ProjectShelfStore: ObservableObject {
             for f in s.folders.indices {
                 if let i = s.folders[f].items.firstIndex(where: { $0.id == item }) { change(&s.folders[f].items[i]) }
             }
+            if let i = s.points?.firstIndex(where: { $0.id == item }) { change(&s.points![i]) }
         }
     }
 
     func removeItem(_ shelf: UUID, _ item: UUID) {
-        amend(shelf) { s in for f in s.folders.indices { s.folders[f].items.removeAll { $0.id == item } } }
+        amend(shelf) { s in
+            for f in s.folders.indices { s.folders[f].items.removeAll { $0.id == item } }
+            s.points?.removeAll { $0.id == item }
+        }
     }
 
     func setRating(_ shelf: UUID, _ item: UUID, _ value: Int?) { amendItem(shelf, item) { $0.rating = value } }
@@ -571,6 +592,8 @@ struct EdgeDockProjectsView: View {
     @State private var linkFor: UUID?
     /// The note open on the page, in place of the list.
     @State private var openNote: UUID?
+    /// The points showing their words.
+    @State private var openPoints: Set<UUID> = []
     /// An item's name being changed.
     @State private var editingItem: UUID?
     @State private var itemText = ""
@@ -596,7 +619,8 @@ struct EdgeDockProjectsView: View {
                 .background(GeometryReader { g in Color.clear.preference(key: ProjectShelfHeadHeightKey.self, value: g.size.height) })
             if let shelf = store.current, let id = openNote, let note = store.item(shelf.id, id) {
                 // A note takes the page's whole height, as the draft does.
-                ProjectShelfNoteView(shelfID: shelf.id, note: note, ru: ru) { closeNote(shelf.id) }
+                ProjectShelfNoteView(shelfID: shelf.id, note: note, point: shelf.pointList.contains { $0.id == id },
+                                     ru: ru) { closeNote(shelf.id) }
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
             ScrollView {
@@ -625,7 +649,7 @@ struct EdgeDockProjectsView: View {
         .onChange(of: openNote) { _, _ in reportHeight() }
         // Another project picked: its overview first.
         .onChange(of: store.current?.id) { _, _ in
-            stepIn = nil; editingStep = nil; renamingBlock = nil; blockDraft = false
+            stepIn = nil; editingStep = nil; renamingBlock = nil; blockDraft = false; openNote = nil
         }
         .onPreferenceChange(ProjectShelfHeadHeightKey.self) { headHeight = $0; reportHeight() }
         .onPreferenceChange(ProjectShelfListHeightKey.self) { listHeight = $0; reportHeight() }
@@ -725,7 +749,8 @@ struct EdgeDockProjectsView: View {
             .overlay(Capsule().strokeBorder(shelf.tint.opacity(0.45), lineWidth: 1))
             .contentShape(Capsule())
         }
-        .fixedSize()
+        // A long name gives way to the progress and the buttons beside it.
+        .help(shelf.name)
     }
 
     private func progress(_ shelf: ProjectShelf) -> some View {
@@ -785,6 +810,9 @@ struct EdgeDockProjectsView: View {
         if shelf.kind == .project {
             items.append(NotchMenuItem(title: ru ? "Блок" : "Block", symbol: "square.stack") {
                 reset(); blockName = ""; blockDraft = true
+            })
+            items.append(NotchMenuItem(title: ru ? "Пункт" : "Point", symbol: "list.number") {
+                reset(); openNote = store.addPoint(shelf.id)
             })
         }
         items.append(NotchMenuItem(title: ru ? "Папка" : "Folder", symbol: "folder.badge.plus") {
@@ -950,7 +978,10 @@ struct EdgeDockProjectsView: View {
 
     @ViewBuilder
     private func content(_ shelf: ProjectShelf) -> some View {
-        if shelf.kind == .project { blocksOverview(shelf) }
+        if shelf.kind == .project {
+            if !shelf.pointList.isEmpty { pointsSection(shelf) }
+            blocksOverview(shelf)
+        }
         // Named where it will appear: the first of the folders.
         if let folderDraftFor, folderDraftFor == shelf.id {
             nameField(text: $folderName, prompt: ru ? "Название папки" : "Folder name") {
@@ -1036,6 +1067,41 @@ struct EdgeDockProjectsView: View {
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
 
+    // Points
+
+    /// The project's points by number; a click shows a point's words below it.
+    private func pointsSection(_ shelf: ProjectShelf) -> some View {
+        let open = !(shelf.pointsFolded ?? false)
+        return VStack(alignment: .leading, spacing: 6) {
+            sectionHeader(open: open, icon: "list.number", tint: shelf.tint, name: ru ? "Пункты" : "Points",
+                          count: shelf.pointList.count, toggle: { store.togglePoints(shelf.id) }) {
+                Button { reset(); openNote = store.addPoint(shelf.id) } label: { glyph("plus") }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, -6)
+                    .help(ru ? "Новый пункт" : "New point")
+            }
+            if open {
+                VStack(spacing: 6) {
+                    ForEach(Array(shelf.pointList.enumerated()), id: \.element.id) { index, point in
+                        ProjectShelfPointRow(number: index + 1, point: point, tint: shelf.tint, open: openPoints.contains(point.id), ru: ru,
+                                             toggle: {
+                            withAnimation(.easeInOut(duration: 0.2)) { openPoints.formSymmetricDifference([point.id]) }
+                        }, edit: { reset(); openNote = point.id }, menu: { pointMenu(shelf, point) })
+                    }
+                }
+                .padding(.bottom, 4)
+            }
+        }
+    }
+
+    private func pointMenu(_ shelf: ProjectShelf, _ point: ProjectShelfItem) -> [NotchMenuItem] {
+        [
+            NotchMenuItem(title: ru ? "Изменить" : "Edit", symbol: "pencil") { reset(); openNote = point.id },
+            .separator,
+            NotchMenuItem(title: ru ? "Удалить пункт…" : "Delete the point…", symbol: "trash") { removeItem(shelf, point) },
+        ]
+    }
+
     // Blocks
 
     /// A project's page: a card for each block; a click opens its steps in place.
@@ -1049,7 +1115,7 @@ struct EdgeDockProjectsView: View {
                 blockDraft = false
             } cancel: { blockDraft = false }
         }
-        if shelf.blockList.isEmpty, loose.isEmpty, !blockDraft {
+        if shelf.blockList.isEmpty, loose.isEmpty, !blockDraft, shelf.pointList.isEmpty {
             Text(ru ? "Разбейте проект на блоки, например «Сайт» и «Видео». В блоке шаги, у шага — действия."
                     : "Split the project into blocks, say «Site» and «Video». A block holds steps, a step its actions.")
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
@@ -1595,8 +1661,9 @@ struct EdgeDockProjectsView: View {
         if item.isNote, !words.isEmpty || !item.title.isEmpty {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = ru ? "Удалить заметку «\(item.title.isEmpty ? "Без названия" : item.title)»?"
-                                   : "Delete the note «\(item.title.isEmpty ? "Untitled" : item.title)»?"
+            let name = item.title.isEmpty ? (ru ? "Без названия" : "Untitled") : item.title
+            let point = shelf.pointList.contains { $0.id == item.id }
+            alert.messageText = ru ? "Удалить \(point ? "пункт" : "заметку") «\(name)»?" : "Delete the \(point ? "point" : "note") «\(name)»?"
             alert.informativeText = ru ? "Её текст будет удалён." : "Its words will be gone."
             alert.addButton(withTitle: ru ? "Удалить" : "Delete")
             alert.addButton(withTitle: ru ? "Отмена" : "Cancel")
@@ -1733,6 +1800,71 @@ struct ProjectShelfItemRow: View {
 }
 
 
+/// A project's point: its number and short title, its words below when open.
+struct ProjectShelfPointRow: View {
+    let number: Int
+    let point: ProjectShelfItem
+    let tint: Color
+    let open: Bool
+    let ru: Bool
+    let toggle: () -> Void
+    let edit: () -> Void
+    let menu: () -> [NotchMenuItem]
+    @State private var hover = false
+
+    var body: some View {
+        let words = (point.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 9) {
+                HStack(spacing: 9) {
+                    Text("\(number)")
+                        .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(tint)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(tint.opacity(0.14)))
+                    Text(point.title.isEmpty ? (ru ? "Без названия" : "Untitled") : point.title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(point.title.isEmpty ? 0.55 : 1))
+                        .lineLimit(open ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(point.title)
+                    Spacer(minLength: 4)
+                    if !words.isEmpty {
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.white.opacity(hover ? 0.7 : 0.45))
+                            .rotationEffect(.degrees(open ? 0 : -90))
+                    }
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .onTapGesture { if words.isEmpty { edit() } else { toggle() } }
+                NotchMenuButton(title: ru ? "Ещё" : "More", items: [], cornerRadius: 12, fresh: menu) {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(hover ? 0.6 : 0.35))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .padding(.horizontal, -5)
+            }
+            .frame(minHeight: 40)
+            if open, !words.isEmpty {
+                Text(words)
+                    .font(.system(size: 11.5)).lineSpacing(2)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 31).padding(.trailing, 8).padding(.bottom, 11)
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 6)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(hover ? 0.08 : 0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.065), lineWidth: 0.5))
+        .onHover { hover = $0 }
+    }
+}
+
 /// «Проекты | Библиотеки», as «Фокус | Идеи» on the tasks page.
 struct ProjectShelfTabSwitch: View {
     @Binding var tab: ProjectShelfKind
@@ -1768,6 +1900,8 @@ struct ProjectShelfTabSwitch: View {
 struct ProjectShelfNoteView: View {
     let shelfID: UUID
     let note: ProjectShelfItem
+    /// A project's point: its words are called a description.
+    var point = false
     let ru: Bool
     let back: () -> Void
     @State private var title = ""
@@ -1800,7 +1934,7 @@ struct ProjectShelfNoteView: View {
                 .frame(height: 20)
                 .background(Capsule().fill(.white.opacity(0.06)))
                 .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
-                .help(ru ? "Заметка сохраняется сама, пока вы пишете" : "The note is kept as you type")
+                .help(ru ? "Сохраняется само, пока вы пишете" : "Kept as you type")
             }
             .frame(height: 22)
             TextField(ru ? "Название" : "Title", text: $title)
@@ -1810,7 +1944,7 @@ struct ProjectShelfNoteView: View {
                 .onSubmit { focus = .words }
             ZStack(alignment: .topLeading) {
                 if words.isEmpty {
-                    Text(ru ? "Текст заметки" : "The note")
+                    Text(point ? (ru ? "Описание" : "Description") : (ru ? "Текст заметки" : "The note"))
                         .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.35))
                         .padding(.top, 1).padding(.leading, 5)
                         .allowsHitTesting(false)

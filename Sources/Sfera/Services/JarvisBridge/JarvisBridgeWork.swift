@@ -110,28 +110,96 @@ extension JarvisBridge {
 
     // MARK: Projects
 
-    /// A new step of a project: `id=` or `name=` names the project, `block=`
-    /// (a block's name or id) the card, none the steps in no block.
-    static func projectsStep(_ query: [String: String]) -> Outcome {
+    /// The open project `id=` or `name=` names: exactly, else the one name containing it.
+    private static func openProject(_ query: [String: String], holds what: String) -> Result<ProjectShelf, BridgeError> {
         let shelves = ProjectShelfStore.shared
         let shelf: ProjectShelf
         if let raw = query["id"], !raw.isEmpty {
-            guard let id = UUID(uuidString: raw), let found = shelves.shelf(id) else { return .failure("no project \(raw)") }
-            guard found.finished == nil else { return .failure("\(found.name) is finished") }
+            guard let id = UUID(uuidString: raw), let found = shelves.shelf(id) else { return .failure(BridgeError("no project \(raw)")) }
+            guard found.finished == nil else { return .failure(BridgeError("\(found.name) is finished")) }
             shelf = found
         } else if let name = text(query, "name", limit: 200)?.lowercased() {
             let open = shelves.projects
             let exact = open.filter { $0.name.lowercased() == name }
             let partial = open.filter { $0.name.lowercased().contains(name) }
             guard let found = exact.first ?? (partial.count == 1 ? partial.first : nil) else {
-                return .failure(partial.count > 1 ? "several projects match: \(partial.map(\.name).joined(separator: ", "))"
-                                                  : "no open project named \(name)")
+                return .failure(BridgeError(partial.count > 1 ? "several projects match: \(partial.map(\.name).joined(separator: ", "))"
+                                                              : "no open project named \(name)"))
             }
             shelf = found
         } else {
-            return .failure("id= or name= is required")
+            return .failure(BridgeError("id= or name= is required"))
         }
-        guard shelf.kind == .project else { return .failure("\(shelf.name) is a collection: it has no steps") }
+        guard shelf.kind == .project else { return .failure(BridgeError("\(shelf.name) is a collection: it has no \(what)")) }
+        return .success(shelf)
+    }
+
+    /// A new project, or the open one already named so: a second is not made.
+    /// `note=` becomes a note «Описание» in a new project's first folder.
+    static func projectsCreate(_ query: [String: String]) -> Outcome {
+        let store = ProjectShelfStore.shared
+        guard let name = text(query, "name", limit: 200) else { return .failure("name= is required") }
+        let note = text(query, "note", limit: pointNoteLimit)
+        if let found = store.projects.first(where: { $0.name.lowercased() == name.lowercased() }) {
+            var reply: [String: Any] = ["id": found.id.uuidString, "name": found.name, "created": false]
+            if note != nil { reply["noteSaved"] = false }
+            return .success(reply)
+        }
+        let id = store.create(name: name, kind: .project, color: 0)
+        var reply: [String: Any] = ["id": id.uuidString, "name": name, "created": true]
+        if let note, let folder = store.shelf(id)?.folders.first {
+            let item = store.addNote(id, folder.id)
+            store.amendItem(id, item) { $0.title = L10n.shared.language == .ru ? "Описание" : "About"; $0.body = note }
+            reply["noteSaved"] = true
+        }
+        return .success(reply)
+    }
+
+    private static let pointNoteLimit = 4000
+
+    /// A point of an open project: `title=` short, `note=` its words. With
+    /// `point=` (its id or number), or a title already there, that point is
+    /// changed instead of a second one being added. It is never a step.
+    static func projectsPoint(_ query: [String: String]) -> Outcome {
+        let store = ProjectShelfStore.shared
+        let shelf: ProjectShelf
+        switch openProject(query, holds: "points") { case .success(let found): shelf = found; case .failure(let error): return .failure(error.message) }
+        let title = text(query, "title", limit: 200), note = text(query, "note", limit: pointNoteLimit)
+        let list = shelf.pointList
+        var known: UUID?
+        var newTitle: String?
+        if let raw = query["point"]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {
+            let found = Int(raw).map { list.indices.contains($0 - 1) ? list[$0 - 1] : nil } ?? list.first { $0.id == UUID(uuidString: raw) }
+            guard let found else { return .failure("no point \(raw) in \(shelf.name); it has \(list.count)") }
+            guard title != nil || note != nil else { return .failure("title= or note= is required") }
+            known = found.id
+            newTitle = title
+        } else {
+            guard let title else { return .failure("title= is required") }
+            known = list.first { $0.title.lowercased() == title.lowercased() }?.id
+        }
+        let id: UUID
+        if let known {
+            id = known
+            store.amendItem(shelf.id, known) { point in
+                if let newTitle { point.title = newTitle }
+                if let note { point.body = note }
+            }
+        } else {
+            id = store.addPoint(shelf.id, title: title ?? "", body: note ?? "")
+        }
+        guard let now = store.shelf(shelf.id)?.pointList, let index = now.firstIndex(where: { $0.id == id }) else { return .failure("not added") }
+        var reply: [String: Any] = ["id": id.uuidString, "number": index + 1, "title": now[index].title,
+                                    "project": shelf.name, "created": known == nil]
+        if let given = query["note"]?.trimmingCharacters(in: .whitespacesAndNewlines), given.count > pointNoteLimit { reply["cut"] = true }
+        return .success(reply)
+    }
+
+    /// A new step of a project: `id=` or `name=` names the project, `block=`
+    /// (a block's name or id) the card, none the steps in no block.
+    static func projectsStep(_ query: [String: String]) -> Outcome {
+        let shelf: ProjectShelf
+        switch openProject(query, holds: "steps") { case .success(let found): shelf = found; case .failure(let error): return .failure(error.message) }
         guard let title = text(query, "title", limit: 200) else { return .failure("title= is required") }
         var block: UUID?
         if let raw = query["block"]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {

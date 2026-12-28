@@ -159,6 +159,7 @@ extension JarvisBridge {
             item["total"] = counts.total
             item["percent"] = percent(counts.share)
             item["blocks"] = shelf.blockList.count
+            item["pointCount"] = shelf.pointList.count
         }
         if let finished = shelf.finished { item["finished"] = timeFormat.string(from: finished) }
         return item
@@ -228,6 +229,9 @@ extension JarvisBridge {
                                "percent": percent(counts.share), "steps": loose.map(stepJSON)])
             }
             reply["blockList"] = blocks
+            reply["points"] = shelf.pointList.enumerated().map { index, point in
+                ["id": point.id.uuidString, "number": index + 1, "title": point.title, "note": point.body ?? ""] as [String: Any]
+            }
         }
         reply["folders"] = shelf.folders.map { folder -> [String: Any] in
             ["name": folder.name,
