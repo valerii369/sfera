@@ -20,6 +20,10 @@ let package = Package(
             name: "Sfera",
             dependencies: ["VMStatisticsCompat", "HIDEventSystem"],
             path: "Sources/Sfera"
+        ),
+        .executableTarget(
+            name: "sfera-mcp",
+            path: "Sources/SferaMCP"
         )
     ]
 )

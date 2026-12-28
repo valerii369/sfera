@@ -105,6 +105,7 @@ struct MetricsTests {
                 NotchSettingsTabRowTests.run(suite)
                 IconStudioTests.run(suite)
                 JarvisBridgeSecretTests.run(suite)
+                AIAccessTests.run(suite)
                 NotchPresentationProbeArgumentTests.run(suite)
             }),
             ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),

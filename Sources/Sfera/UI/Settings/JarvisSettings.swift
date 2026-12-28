@@ -9,6 +9,7 @@ struct JarvisSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.jarvisBridgeEnabled) private var jarvisBridgeEnabled = true
     @AppStorage(DefaultsKey.jarvisIslandAnswers) private var jarvisIslandAnswers = true
+    @AppStorage(DefaultsKey.jarvisIslandImportantOnly) private var jarvisIslandImportantOnly = false
     @AppStorage(DefaultsKey.jarvisIslandInput) private var jarvisIslandInput = true
     @AppStorage(DefaultsKey.jarvisGlowOn) private var jarvisGlowOn = true
     @AppStorage(DefaultsKey.jarvisGlowLook) private var jarvisGlowLook = 0
@@ -37,6 +38,12 @@ struct JarvisSettings: View {
                 Toggle(ru ? "Показывать ответы Джарвиса в острове" : "Show Jarvis's answers in the island",
                        isOn: $jarvisIslandAnswers)
                     .disabled(!jarvisBridgeEnabled)
+                Toggle(ru ? "Выводить только важное" : "Show only what matters",
+                       isOn: $jarvisIslandImportantOnly)
+                    .disabled(!jarvisBridgeEnabled)
+                    .help(ru
+                          ? "На экран попадают тексты для копирования и напоминания. Обычные ответы Джарвис только произносит."
+                          : "Texts to copy and reminders reach the screen. Ordinary answers are only spoken.")
                 Toggle(ru ? "Принимать ссылки и картинки через остров" : "Take links and pictures in the island",
                        isOn: $jarvisIslandInput)
                     .disabled(!jarvisBridgeEnabled)

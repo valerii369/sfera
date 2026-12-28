@@ -62,16 +62,18 @@ struct OwnSwitch: View {
     let parts: [Part]
     /// A lesser choice beside the main one: no glass, no light.
     var plain = false
+    /// Each at least so wide, where it stands on its own as a menu.
+    var least: CGFloat?
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 Button(action: part.action) {
                     Text(part.title).font(.system(size: plain ? 12 : 12.5, weight: plain ? .medium : .semibold)).foregroundStyle(.white.opacity(part.on ? 1 : 0.55)).lineLimit(1).fixedSize()
-                        .padding(.horizontal, plain ? 12 : 18).frame(height: (plain ? OwnSize.button : OwnSize.bar) - 6)
+                        .padding(.horizontal, plain ? 12 : 18).frame(minWidth: least).frame(height: (plain ? OwnSize.button : OwnSize.bar) - 6)
                         .overlay(alignment: .leading) {
                             // A light by the one chosen.
-                            if part.on, !plain { Circle().fill(SelfWorkStyle.green).frame(width: 5, height: 5).shadow(color: SelfWorkStyle.green, radius: 4).shadow(color: SelfWorkStyle.green.opacity(0.7), radius: 8).padding(.leading, 8) }
+                            if part.on, !plain { Circle().fill(SelfWorkStyle.green).frame(width: 5, height: 5).shadow(color: SelfWorkStyle.green, radius: 4).shadow(color: SelfWorkStyle.green.opacity(0.7), radius: 8).padding(.leading, least == nil ? 8 : 16) }
                         }
                         .background {
                             if part.on, plain { Capsule().fill(.white.opacity(0.16)) } else if part.on {

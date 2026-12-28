@@ -35,6 +35,7 @@ enum JarvisBridge {
 
     /// At launch, so the secret is there before the first command.
     static func prepare() {
+        AIAccess.settle(in: folder)
         guard isEnabled, let folder else { return }
         _ = JarvisBridgeSecret.current(in: folder)
     }
@@ -56,6 +57,23 @@ enum JarvisBridge {
             record(name, query, outcome: "refused: bad reply id")
             return
         }
+        // A neural network has a secret and a list of its own, and a line in
+        // the log that says so.
+        if AIAccess.accepts(query[JarvisBridgeSecret.parameter], in: folder) {
+            let line = "ai:" + name
+            guard let command = Command(rawValue: name), command != .ping else {
+                record(line, query, outcome: "refused: unknown command")
+                answer(reply, command: name, .failure("unknown command"))
+                return
+            }
+            if let refusal = AIAccess.refusal(name, open: AIAccess.open()) {
+                record(line, query, outcome: "refused: \(refusal)")
+                answer(reply, command: name, .failure(refusal))
+                return
+            }
+            perform(command, query, as: line, reply: reply)
+            return
+        }
         guard isEnabled else {
             record(name, query, outcome: "refused: bridge off")
             answer(reply, command: name, .failure("the bridge is off in Sfera Guro settings"))
@@ -72,12 +90,16 @@ enum JarvisBridge {
             answer(reply, command: name, .failure(JarvisBridgeSecret.refusal))
             return
         }
+        perform(command, query, as: name, reply: reply)
+    }
+
+    private static func perform(_ command: Command, _ query: [String: String], as line: String, reply: String?) {
         run(command, query) { result in
             switch result {
-            case .success: record(name, query, outcome: "ok")
-            case .failure(let message): record(name, query, outcome: "error: \(message)")
+            case .success: record(line, query, outcome: "ok")
+            case .failure(let message): record(line, query, outcome: "error: \(message)")
             }
-            answer(reply, command: name, result)
+            answer(reply, command: command.rawValue, result)
         }
     }
 
@@ -190,6 +212,12 @@ enum JarvisBridge {
         case timerConfigure = "timer/configure"
         case settingsGet = "settings/get"
         case settingsSet = "settings/set"
+        case spheresRead = "spheres/read"
+        case spheresPoints = "spheres/points"
+        case spheresAdd = "spheres/add"
+        case spheresSort = "spheres/sort"
+        case spheresGather = "spheres/gather"
+        case aiAccess = "ai/access"
     }
 
     struct BridgeError: Error {
@@ -304,6 +332,16 @@ enum JarvisBridge {
         case .timerConfigure: done(timerConfigure(query))
         case .settingsGet: done(settingsGet(query))
         case .settingsSet: done(settingsSet(query))
+        case .spheresRead: done(spheresRead())
+        case .spheresPoints: done(spheresPoints(query))
+        case .spheresAdd: done(spheresAdd(query))
+        case .spheresSort: done(spheresSort(query))
+        case .spheresGather: done(spheresGather(query))
+        case .aiAccess:
+            let open = AIAccess.open()
+            done(.success(["app": "Sfera Guro", "on": AIAccess.isOn(), "today": dayFormat.string(from: Date()), "now": timeFormat.string(from: Date()),
+                           "open": AIAccess.Section.allCases.filter(open.contains).map(\.rawValue),
+                           "closed": AIAccess.Section.allCases.filter { !open.contains($0) }.map(\.rawValue)] as [String: Any]))
         }
     }
 
@@ -1012,7 +1050,7 @@ enum JarvisBridge {
         "general": .general, "features": .features, "energy": .energy, "monitor": .monitor,
         "switcher": .switcher, "dock": .dock,
         "autoquit": .autoQuit, "cleaner": .cleaner,
-        "uninstaller": .uninstaller, "icons": .icons,
+        "uninstaller": .uninstaller, "icons": .icons, "ai": .ai,
         "clipboard": .clipboard, "windowlayout": .windowLayout, "shelf": .shelf,
         "quicktools": .quickTools, "screenshot": .screenshot,
         "radialmenu": .radialMenu,

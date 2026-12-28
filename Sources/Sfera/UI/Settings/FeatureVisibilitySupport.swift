@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case switcher, dock, autoQuit, cleaner, uninstaller, clipboard, windowLayout, shelf, quickTools, screenshot, radialMenu, notch, sidePanel, jarvis, icons
+    case switcher, dock, autoQuit, cleaner, uninstaller, clipboard, windowLayout, shelf, quickTools, screenshot, radialMenu, notch, sidePanel, jarvis, icons, ai
     case shortcuts, advanced, about
 }
 
@@ -312,7 +312,7 @@ enum FeatureVisibilitySupport {
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads]
         case .sidePanel: return [.edgeDock]
         case .radialMenu: return [.radialMenu]
-        case .general, .features, .shortcuts, .advanced, .about, .jarvis, .icons:
+        case .general, .features, .shortcuts, .advanced, .about, .jarvis, .icons, .ai:
             return []
         }
     }

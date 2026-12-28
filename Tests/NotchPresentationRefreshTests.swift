@@ -253,6 +253,7 @@ enum NotchPresentationRefreshContract {
         var modules = NotchModule.allCases
         var homeControls: [NotchControlItem] = []
         var expandedGeometry: NotchGeometry { geometry }
+        func jarvisTextHeight(width: CGFloat) -> CGFloat? { nil }
         /// The bar's names need the app's strings; its width has tests of its own.
         func barSize(open: NotchQuickAction?) -> NotchSectionBar.Size? { nil }
         var compactActivityGeometry: NotchGeometry { geometry.compactTimerGeometry(showsDownloads: false) }

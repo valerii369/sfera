@@ -89,6 +89,17 @@ struct OwnMandala: Codable, Equatable {
         if links.contains(link) { links.removeAll { $0 == link } } else { links.append(link) }
     }
 
+    /// What a press on a sphere does while setting up: which one is held after
+    /// it, and the link it makes or takes away. Linking, the first press says
+    /// where from, and till it is let go of every other one says where to.
+    static func pressed(_ sphere: UUID, held: UUID?, linking: Bool) -> (held: UUID?, link: Link?) {
+        guard linking, let held else { return (sphere, nil) }
+        return held == sphere ? (nil, nil) : (held, Link(from: held, to: sphere))
+    }
+
+    /// Every link goes; the spheres, their points and the way stay as they are.
+    mutating func untie() { links = [] }
+
     /// Spheres with fewer points than is best.
     var short: [Sphere] { spheres.filter { points(in: $0.id).count < OwnReply.best } }
 
@@ -419,9 +430,9 @@ final class OwnMandalaStore: ObservableObject {
         settle()
         if next == .sort { grouped = mandala.unsorted.isEmpty }
         filling = nil
-        linking = false
         if mandala.isReady { resumeSetup() }
-        tied = next == .links ? firstTied : nil
+        beginLinks()
+        linking = next == .links
         step = next
     }
 
@@ -632,12 +643,27 @@ final class OwnMandalaStore: ObservableObject {
         return (all[(at + 1)...] + all[..<at]).first { fits(mandala, $0.id) }
     }
 
-    /// A press on a sphere chooses it; while linking, it says the chosen one sets it off.
+    /// A press on a sphere while setting up: chosen, or tied to the one held.
     func press(_ sphere: UUID) {
         guard mandala.spheres.count > 1 else { return }
-        guard let on = tied, mandala.spheres.contains(where: { $0.id == on }) else { tied = sphere; return }
-        // Finished, the links are only looked at.
-        if on == sphere { tied = nil } else if linking, !mandala.isReady { tie(.init(from: on, to: sphere)) } else { tied = sphere }
+        let next = OwnMandala.pressed(sphere, held: tied.flatMap { on in mandala.spheres.contains { $0.id == on } ? on : nil }, linking: linking)
+        if tied != next.held { tied = next.held }
+        if let link = next.link { tie(link) }
+    }
+
+    /// Links are marked from the beginning: none held, the next press says where from.
+    func beginLinks() {
+        linking = true
+        tied = nil
+    }
+
+    /// What the held one sets off is marked: another may be taken now.
+    func letGo() { tied = nil }
+
+    /// The points of one sphere after another, from the one looked at last.
+    func beginPoints() {
+        linking = false
+        if tied == nil { tied = shown.first { $0.id == front }?.id ?? firstTied }
     }
 
     /// The setting up is over, however much of it was done.
@@ -658,6 +684,7 @@ final class OwnMandalaStore: ObservableObject {
         opened = nil
         adding = nil
         change { $0.ready = nil }
+        beginLinks()
     }
 
     /// Chooses a sphere and starts drawing its arrows.
@@ -789,8 +816,11 @@ final class OwnMandalaStore: ObservableObject {
                              (ru ? "Пунктов: \(n). Сферы останутся. " : "Points: \(n). The spheres stay. ") + soon, ru ? "Убрать" : "Take away", ru: ru)
         case .spheres: sure = ask(ru ? "Убрать все сферы?" : "Take all spheres away?",
                                   (ru ? "Сфер: \(m). Пункты останутся, но без сфер. " : "Spheres: \(m). The points stay, without spheres. ") + lost + soon, ru ? "Убрать" : "Take away", ru: ru)
-        case .links: sure = ask(ru ? "Убрать все связи?" : "Take all links away?",
-                                (ru ? "Связей: \(mandala.links.count). Сферы и пункты останутся. " : "Links: \(mandala.links.count). Spheres and points stay. ") + soon, ru ? "Убрать" : "Take away", ru: ru)
+        case .links:
+            // With only some spheres looked at, the rest lose theirs too.
+            let whole = only == nil ? "" : ru ? "Это связи всех сфер, не только показанных. " : "These are the links of every sphere, not only of those shown. "
+            sure = ask(ru ? "Сбросить все связи?" : "Reset all links?",
+                       (ru ? "Связей: \(ties). " : "Links: \(ties). ") + whole + (ru ? "Сферы и пункты останутся. " : "Spheres and points stay. ") + soon, ru ? "Сбросить" : "Reset", ru: ru)
         default: return askReset(ru: ru)
         }
         if sure { withAnimation(.easeOut(duration: 0.2)) { clear(ru: ru) } }
@@ -818,7 +848,7 @@ final class OwnMandalaStore: ObservableObject {
         case .am:
             change(did: ru ? "Все пункты убраны" : "All points taken away") { $0.centre.points = [] }
         case .spheres: change(did: ru ? "Все сферы убраны" : "All spheres taken away") { own in own.spheres.map(\.id).forEach { own.removeSphere($0) } }
-        case .links: change(did: ru ? "Все связи убраны" : "All links taken away") { $0.links = [] }
+        case .links: change(did: ru ? "Связи сброшены" : "Links reset") { $0.untie() }
         default:
             change(did: spheres ? (ru ? "Раскладка и сферы убраны" : "Sorting and spheres taken away") : ru ? "Раскладка сброшена" : "Sorting reset") { own in
                 own.centre.points.map(\.id).forEach { own.place($0, in: nil) }
@@ -1052,7 +1082,7 @@ final class OwnMandalaStore: ObservableObject {
     /// A point or the heading is being changed.
     var changing: Bool { editing != nil || naming }
 
-    /// Esc: a change under way is let go of, or the drawing of links ends, and
+    /// Esc: a change under way is let go of, or the sphere links go from, and
     /// self-work stays open.
     func escape() -> Bool {
         guard editing != nil || naming else {
@@ -1065,8 +1095,8 @@ final class OwnMandalaStore: ObservableObject {
             if mandala.isReady, linking, look == .walk, walk.sphere != nil, seen.bool(forKey: DefaultsKey.selfWorkOwnFlow) { walk = walk.fewer; return true }
             if opened != nil, mandala.isReady, !linking { opened = nil; return true }
             if inside, mandala.isReady, !linking { inside = false; return true }
-            guard step == .links, linking, !mandala.isReady else { return false }
-            linking = false
+            guard step == .links, linking, tied != nil, !mandala.isReady else { return false }
+            letGo()
             return true
         }
         editing = nil

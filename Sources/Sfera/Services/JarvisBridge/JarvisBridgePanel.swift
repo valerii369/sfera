@@ -431,7 +431,7 @@ extension JarvisBridge {
     ]
     private static let awakeButtonsKey = "vorssaintPanelKeepAwakeDurations"
     private static var settingKeys: [String] {
-        ["waterGoal", "awakeMinutes", "awakeButtons"] + pageKeys.map { "panel." + $0.key }
+        ["waterGoal", "awakeMinutes", "awakeButtons", "jarvis.importantOnly"] + pageKeys.map { "panel." + $0.key }
     }
 
     /// The panel's Keep awake chips, as the panel reads them.
@@ -447,6 +447,7 @@ extension JarvisBridge {
         case "waterGoal": return WaterStore.shared.goal
         case "awakeMinutes": return Defaults.sanitizedDefaultDuration(defaults.integer(forKey: DefaultsKey.defaultDuration))
         case "awakeButtons": return awakeButtons
+        case "jarvis.importantOnly": return JarvisIsland.importantOnly
         default:
             guard key.hasPrefix("panel."), let page = pageKeys.first(where: { "panel." + $0.key == key }) else { return nil }
             return EdgeDockItem.chosen(defaults).contains(page.item)
@@ -466,7 +467,7 @@ extension JarvisBridge {
 
     /// `key=` and `value=`: waterGoal 500…6000 ml by 250; awakeMinutes the
     /// last pick, 0…1440 (0 without end); awakeButtons the panel's chips,
-    /// 1–6 times of 1…1440 minutes, comma-separated; panel.<page> 1 or 0.
+    /// 1–6 times of 1…1440 minutes, comma-separated; jarvis.importantOnly and panel.<page> 1 or 0.
     static func settingsSet(_ query: [String: String]) -> Outcome {
         guard let key = query["key"], settingValue(key) != nil else {
             return .failure("key= must be one of \(settingKeys.joined(separator: ", "))")
@@ -493,6 +494,9 @@ extension JarvisBridge {
                 return .failure("value= must be 1–6 times in minutes, 1…1440, like 120,240")
             }
             defaults.set(Array(Set(minutes)).sorted().map(String.init).joined(separator: ","), forKey: awakeButtonsKey)
+        case "jarvis.importantOnly":
+            guard ["1", "0", "true", "false", "yes", "no"].contains(raw.lowercased()) else { return .failure("value= must be 1 or 0") }
+            JarvisIsland.importantOnly = ["1", "true", "yes"].contains(raw.lowercased())
         default:
             guard let page = pageKeys.first(where: { "panel." + $0.key == key }) else { return .failure("unknown key") }
             guard ["1", "0", "true", "false", "yes", "no"].contains(raw.lowercased()) else { return .failure("value= must be 1 or 0") }

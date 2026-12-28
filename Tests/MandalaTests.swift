@@ -390,6 +390,34 @@ enum MandalaTests {
         tiedUp.tie(a, to: b); tiedUp.tie(b, to: a); tiedUp.tie(a, to: a); tiedUp.tie(a, to: UUID())
         suite.expect(tiedUp.links == [.init(from: a, to: b), .init(from: b, to: a)], "a link each way, none to itself or to nowhere")
         suite.expect((try? JSONDecoder().decode(OwnMandala.self, from: JSONEncoder().encode(tiedUp))) == tiedUp, "links saved and read the same")
+        // Links are marked sphere by sphere: from where, to where, let go, the next.
+        do {
+            let c = UUID()
+            var held: UUID?, made: [OwnMandala.Link] = []
+            func press(_ id: UUID) { let next = OwnMandala.pressed(id, held: held, linking: true); held = next.held; if let link = next.link { made.append(link) } }
+            press(a)
+            suite.expect(held == a && made.isEmpty, "the first press only says where the links go from")
+            press(b); press(c)
+            suite.expect(held == a && made == [.init(from: a, to: b), .init(from: a, to: c)], "every press after it is a link from the same one")
+            held = nil
+            press(b)
+            suite.expect(held == b && made.count == 2, "let go, the next press takes another sphere and draws nothing")
+            press(b)
+            suite.expect(held == nil && made.count == 2, "pressed itself, the one held is let go")
+            let read = OwnMandala.pressed(b, held: a, linking: false), same = OwnMandala.pressed(a, held: a, linking: false)
+            suite.expect(read.held == b && read.link == nil && same.held == a && same.link == nil, "looking at points draws nothing and always has a sphere")
+        }
+        // All links away at once: nothing else goes with them, and it stays finished.
+        var linked = tiedUp
+        linked.ready = true
+        var untied = linked
+        untied.untie()
+        suite.expect(untied.links.isEmpty && untied.isReady, "links reset, and the mandala is still set up")
+        suite.expect(untied.spheres == linked.spheres && untied.centre == linked.centre, "links reset, every sphere and point is where it was")
+        let bareLinks = try? JSONDecoder().decode(OwnMandala.self, from: JSONEncoder().encode(untied))
+        suite.expect(bareLinks == untied && bareLinks?.links.isEmpty == true, "links reset, saved and read the same")
+        untied.links = linked.links
+        suite.expect(untied == linked, "links are all that a reset takes away")
         tiedUp.tie(a, to: b)
         suite.expect(tiedUp.links == [.init(from: b, to: a)], "the same link again takes it away")
         tiedUp.removeSphere(b)

@@ -631,6 +631,7 @@ struct SettingsView: View {
         case .about: AboutSettings()
         case .sidePanel: SidePanelSettings()
         case .jarvis: JarvisSettings()
+        case .ai: AISettings()
         case .icons: IconStudioSettings()
         }
     }

@@ -2203,6 +2203,9 @@ struct NotchGeometry: Equatable {
     /// which stays the limit; nil takes all of it, as lists do. A width set
     /// by hand is the island's on every page.
     var pageContentWidth: CGFloat? = nil
+    /// How much wider than usual the island is while a long text needs it.
+    var widening: CGFloat = 1
+    static let textGrowth: CGFloat = 1.5
     /// Nothing floating beside the island leads to its sections, so the
     /// open page's row starts with the island's own button for them.
     var sectionsButtonInRow = false
@@ -2603,7 +2606,7 @@ struct NotchGeometry: Equatable {
         // Beside a camera the pin and settings need their side whatever the page asks.
         let aroundMarks = isNotched && showsIslandMarks && layout != .custom
             ? cameraWidth + (NotchLayout.rowBandSide + NotchBand.islandMarksRoom) * 2 + NotchLayout.horizontalInset * 2 : 0
-        return min(max(preferred + (sectionBar != nil && layout != .custom ? 24 : 0), cameraWidth + 36, aroundBar, aroundMarks), screen.width - 48)
+        return min(max(preferred + (sectionBar != nil && layout != .custom ? 24 : 0), cameraWidth + 36, aroundBar, aroundMarks) * widening, screen.width - 48)
     }
     var contentWidth: CGFloat { max(0, expandedWidth - NotchLayout.horizontalInset * 2) }
     /// Content height available before a page needs to scroll.
@@ -2641,7 +2644,8 @@ struct NotchGeometry: Equatable {
                       capturePreviewHeight: CGFloat? = nil,
                       timerHasSession: Bool = false, timerMode: NotchTimerMode = .timer, timerBreath: Bool = false,
                       downloadsHeight: CGFloat? = nil,
-                      calendarHeight: CGFloat? = nil) -> CGSize {
+                      calendarHeight: CGFloat? = nil,
+                      jarvisHeight: CGFloat? = nil) -> CGSize {
         let budget = contentBudget
         // The compact island keeps the player's height on every page; the
         // spacious one gives lists more room.
@@ -2684,14 +2688,29 @@ struct NotchGeometry: Equatable {
                 } else {
                     contentHeight = list
                 }
-            case .clipboard, .captures, .files, .notifications, .jarvis:
+            case .jarvis:
+                // A long text makes the island taller, up to half as tall again.
+                contentHeight = jarvisHeight.map { max(list, min($0, Self.grownPage(list, chrome: headerTopInset + headerChromeHeight))) } ?? list
+            case .clipboard, .captures, .files, .notifications:
                 contentHeight = list
             }
         }
         var preferredHeight = headerTopInset + headerChromeHeight + contentHeight
-        if layout == .custom { preferredHeight = min(preferredHeight, customHeight) }
+        // That text is there for a moment, so a chosen height does not hold it back.
+        let holdsText = module == .jarvis && !detail && !panel && jarvisHeight != nil
+        if layout == .custom, !holdsText { preferredHeight = min(preferredHeight, customHeight) }
         return CGSize(width: expandedWidth,
                       height: min(preferredHeight, screen.height - 48 - barBottomInset))
+    }
+
+    /// The page height once the whole island is `textGrowth` times as tall.
+    static func grownPage(_ page: CGFloat, chrome: CGFloat) -> CGFloat { (page + chrome) * textGrowth - chrome }
+
+    /// Wider as well once the taller island does not hold the text.
+    mutating func widen(forText wanted: CGFloat) {
+        let chrome = headerTopInset + headerChromeHeight
+        let page = expandedSize(module: .jarvis).height - chrome
+        if wanted > Self.grownPage(page, chrome: chrome) { widening = Self.textGrowth }
     }
 
     /// Leave room for the row indicator without narrowing the tiles below

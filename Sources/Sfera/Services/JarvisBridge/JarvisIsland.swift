@@ -8,6 +8,8 @@ struct JarvisMessage: Identifiable, Equatable {
     let id = UUID()
     let title: String?
     let text: String
+    /// Given to be copied and used elsewhere: a prompt, a letter, a list.
+    var copy = false
     let date = Date()
 }
 
@@ -32,13 +34,22 @@ final class JarvisIsland: ObservableObject {
     @Published private(set) var lastSent: Date?
     /// What is typed in the page's field: kept while the island closes.
     @Published var draft = ""
-    /// The island was pinned open by a question, to let go once answered.
+    /// The text given to be copied, shown whole on the page until it is closed.
+    @Published private(set) var card: JarvisMessage?
+    @Published private(set) var cardCopied = false
+    private var cardMeasure: (id: UUID, heights: [CGFloat: CGFloat])?
+    /// The island was pinned open by a question or a text, to let go once it is answered or copied.
     private var pinnedByAsk = false
 
     static let keep = 30
 
     /// Answers as banners in the island.
     static var answersOn: Bool { UserDefaults.standard.object(forKey: DefaultsKey.jarvisIslandAnswers) as? Bool ?? true }
+    /// Ordinary answers are only spoken; texts to copy and what matters still show.
+    static var importantOnly: Bool {
+        get { UserDefaults.standard.bool(forKey: DefaultsKey.jarvisIslandImportantOnly) }
+        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.jarvisIslandImportantOnly) }
+    }
     /// The page that takes links and pictures.
     static func inputOn(in defaults: UserDefaults = .standard) -> Bool {
         (defaults.object(forKey: DefaultsKey.jarvisBridgeEnabled) as? Bool ?? true)
@@ -53,11 +64,22 @@ final class JarvisIsland: ObservableObject {
     // MARK: Answers
 
     /// Keeps the answer for the page and, with answers on, shows it as a
-    /// banner. Whether the banner showed.
+    /// banner. A text to copy opens the page on itself instead, and stays
+    /// until it is copied or closed. Whether it showed.
     @discardableResult
-    func say(_ text: String, title: String?) -> Bool {
-        messages.insert(JarvisMessage(title: title, text: text), at: 0)
+    func say(_ text: String, title: String?, copy: Bool = false) -> Bool {
+        let message = JarvisMessage(title: title, text: text, copy: copy)
+        messages.insert(message, at: 0)
         if messages.count > Self.keep { messages.removeLast(messages.count - Self.keep) }
+        if copy {
+            card = message
+            cardCopied = false
+            // The keyboard stays where the person is typing.
+            if Self.pageShown, hold(takeFocus: false) { return true }
+        } else if cardCopied {
+            // Copied, the text has done its work; one still waiting stays.
+            card = nil
+        }
         guard Self.answersOn else { return false }
         let heading = title ?? Self.name
         let content = NotchNotificationContent(app: Self.name, title: heading, subtitle: "", body: text)
@@ -73,13 +95,20 @@ final class JarvisIsland: ObservableObject {
     func ask(_ prompt: String, kind: String) -> String {
         let id = "q" + UUID().uuidString.prefix(8).lowercased()
         question = JarvisQuestion(id: id, prompt: prompt, kind: kind)
-        if Self.pageShown {
-            let notch = NotchService.shared
-            // A second question while the first one holds the island keeps its hold.
-            pinnedByAsk = pinnedByAsk || !notch.pinned
-            notch.open(.jarvis, pinned: true, takeFocus: true)
-        }
+        if Self.pageShown { hold(takeFocus: true) }
         return id
+    }
+
+    /// Opens the page and pins it. Whether it is open now.
+    @discardableResult
+    private func hold(takeFocus: Bool) -> Bool {
+        let notch = NotchService.shared
+        // A second question while the first one holds the island keeps its hold.
+        let mine = !notch.pinned || pinnedByAsk
+        notch.open(.jarvis, pinned: true, takeFocus: takeFocus)
+        let opened = notch.expanded && notch.selected == .jarvis
+        pinnedByAsk = opened && mine
+        return opened
     }
 
     /// The page is on and among the island's chosen pages.
@@ -90,14 +119,60 @@ final class JarvisIsland: ObservableObject {
         letGo()
     }
 
-    /// The island a question pinned goes back to its usual self.
-    private func letGo() {
-        guard pinnedByAsk else { return }
+    // MARK: Copying
+
+    /// The whole text, paragraphs and all, without its heading.
+    static func copy(_ message: JarvisMessage) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message.text, forType: .string)
+    }
+
+    /// Copied, the text stays in sight and the island closes as it always does.
+    func copyCard() {
+        guard let card else { return }
+        Self.copy(card)
+        cardCopied = true
+        letGo(closing: false)
+    }
+
+    func dismissCard() {
+        card = nil
+        letGo()
+    }
+
+    static let textFont = NSFont.systemFont(ofSize: 12.5)
+    static let cardHeaderHeight: CGFloat = 28
+    static let cardInset = CGSize(width: 12, height: 10)
+    static let fieldHeight: CGFloat = 34
+
+    /// The page height that shows the text whole. Read on every layout pass,
+    /// so the text is measured once for a width.
+    func cardPageHeight(width: CGFloat) -> CGFloat? {
+        guard let card else { return nil }
+        if cardMeasure?.id != card.id { cardMeasure = (card.id, [:]) }
+        let field = showsField ? Self.fieldHeight + 8 : 0
+        if let known = cardMeasure?.heights[width] { return known + field }
+        let room = max(40, width - 8 - Self.cardInset.width * 2)
+        let text = (card.text as NSString).boundingRect(with: CGSize(width: room, height: .greatestFiniteMagnitude),
+                                                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                        attributes: [.font: Self.textFont]).height.rounded(.up)
+        let height = text + Self.cardInset.height * 2 + Self.cardHeaderHeight + 8 + 4
+        cardMeasure?.heights[width] = height
+        return height + field
+    }
+
+    /// Over a text to copy the field steps aside unless it is in use.
+    var showsField: Bool { card == nil || question != nil || !draft.isEmpty }
+
+    /// The island a question or a text pinned goes back to its usual self,
+    /// unless the other of the two still waits.
+    private func letGo(closing: Bool = true) {
+        guard pinnedByAsk, question == nil, card == nil || cardCopied else { return }
         pinnedByAsk = false
         let notch = NotchService.shared
         guard notch.pinned else { return }
         notch.pinned = false
-        if notch.expanded, notch.selected == .jarvis { notch.collapse() }
+        if closing, notch.expanded, notch.selected == .jarvis { notch.collapse() }
     }
 
     // MARK: Giving
@@ -193,12 +268,25 @@ final class JarvisIsland: ObservableObject {
 
 /// The bridge's island commands.
 extension JarvisBridge {
-    /// An answer: a banner (with answers on) and a line on the page.
+    /// An answer: a banner (with answers on) and a line on the page. With
+    /// `copy=1` it is a text to copy: the page opens on it, whole. With only
+    /// what matters let through, an answer without `important=1` is dropped.
     static func islandSay(_ query: [String: String]) -> Outcome {
-        guard let words = text(query, "text", limit: 4000) else { return .failure("text= is required") }
-        let shown = JarvisIsland.shared.say(words, title: text(query, "title", limit: 80))
-        return .success(["kept": true, "shown": shown,
-                         "answersOn": JarvisIsland.answersOn])
+        let copy = flag(query, "copy"), limit = copy ? 20_000 : 4000
+        guard let words = text(query, "text", limit: limit) else { return .failure("text= is required") }
+        guard copy || flag(query, "important") || !JarvisIsland.importantOnly else {
+            return .success(["kept": false, "shown": false, "answersOn": JarvisIsland.answersOn, "importantOnly": true])
+        }
+        let shown = JarvisIsland.shared.say(words, title: text(query, "title", limit: 80), copy: copy)
+        var reply: [String: Any] = ["kept": true, "shown": shown, "answersOn": JarvisIsland.answersOn,
+                                    "importantOnly": JarvisIsland.importantOnly]
+        if copy {
+            reply["copy"] = true
+            reply["length"] = words.count
+            if words.count == limit, text(query, "text", limit: limit + 1)?.count != limit { reply["cut"] = true }
+            if !JarvisIsland.pageShown { reply["note"] = "the Jarvis page is hidden in the island's settings: the text waits there" }
+        }
+        return .success(reply)
     }
 
     /// A question: the page opens on it, ready to paste into. What is given

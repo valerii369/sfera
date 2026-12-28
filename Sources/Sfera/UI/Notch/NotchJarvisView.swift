@@ -22,8 +22,8 @@ struct NotchJarvisView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            answers
-            inputRow
+            if let card = jarvis.card, !preview { cardView(card) } else { answers }
+            if preview || jarvis.showsField { inputRow }
         }
         .padding(.horizontal, 4)
         // The answers start closer under the row than a page's usual gap.
@@ -33,7 +33,11 @@ struct NotchJarvisView: View {
         .notchBand(leading: {
             if let question = jarvis.question { questionLabel(question) } else { nameLabel }
         }, edge: {
-            if jarvis.question != nil { dismissButton }
+            if jarvis.question != nil {
+                dismissButton(ru ? "Убрать вопрос" : "Dismiss the question") { jarvis.dismissQuestion() }
+            } else if jarvis.card != nil, !preview {
+                dismissButton(ru ? "Закрыть текст" : "Close the text") { jarvis.dismissCard() }
+            }
         })
         .onAppear { if !preview { DispatchQueue.main.async { focused = true } } }
         .onChange(of: jarvis.question) { _, question in if question != nil, !preview { focused = true } }
@@ -72,8 +76,8 @@ struct NotchJarvisView: View {
         .frame(height: 28)
     }
 
-    private var dismissButton: some View {
-        Button { jarvis.dismissQuestion() } label: {
+    private func dismissButton(_ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.7))
@@ -82,7 +86,38 @@ struct NotchJarvisView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(ru ? "Убрать вопрос" : "Dismiss the question")
+        .help(help)
+    }
+
+    // MARK: A text to copy
+
+    private func cardView(_ card: JarvisMessage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(card.title ?? (ru ? "Текст для вас" : "A text for you"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 8)
+                JarvisCopyButton(ru: ru) { jarvis.copyCard() }
+            }
+            .frame(height: JarvisIsland.cardHeaderHeight)
+            ScrollView(.vertical) {
+                Text(card.text)
+                    .font(Font(JarvisIsland.textFont as CTFont))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, JarvisIsland.cardInset.width)
+                    .padding(.vertical, JarvisIsland.cardInset.height)
+            }
+            .id(card.id)
+            .frame(maxHeight: .infinity)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 
     // MARK: Answers
@@ -97,22 +132,7 @@ struct NotchJarvisView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(jarvis.messages) { message in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(message.title ?? JarvisIsland.name)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.5))
-                                Text(message.date, format: .dateTime.hour().minute())
-                                    .font(.system(size: 10.5).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.35))
-                            }
-                            Text(message.text)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.white.opacity(0.92))
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        JarvisMessageRow(message: message, ru: ru)
                     }
                 }
                 .padding(.vertical, 2)
@@ -169,7 +189,7 @@ struct NotchJarvisView: View {
         }
     }
 
-    private static let fieldHeight: CGFloat = 34
+    private static let fieldHeight = JarvisIsland.fieldHeight
 
     private var placeholder: String {
         if failed { return ru ? "Не удалось передать — ещё раз" : "Could not hand it over — again" }
@@ -195,5 +215,85 @@ struct NotchJarvisView: View {
         noImage = !ok
         if ok { flash() }
         if !ok { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { noImage = false } }
+    }
+}
+
+/// «Скопировать», and for a moment «Скопировано».
+private struct JarvisCopyButton: View {
+    let ru: Bool
+    let action: () -> Void
+    @State private var copies = 0
+    @State private var done = false
+
+    var body: some View {
+        Button { action(); copies += 1; done = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: done ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(done ? (ru ? "Скопировано" : "Copied") : (ru ? "Скопировать" : "Copy"))
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(.white.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .task(id: copies) {
+            guard done, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+            done = false
+        }
+    }
+}
+
+/// One answer in the list. A short one shows its copy mark under the pointer,
+/// a text that was given to be copied always.
+private struct JarvisMessageRow: View {
+    let message: JarvisMessage
+    let ru: Bool
+    @State private var hovering = false
+    @State private var copies = 0
+    @State private var done = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(message.title ?? JarvisIsland.name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .lineLimit(1)
+                Text(message.date, format: .dateTime.hour().minute())
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.35))
+                Spacer(minLength: 4)
+                if message.copy {
+                    JarvisCopyButton(ru: ru) { JarvisIsland.copy(message) }
+                } else {
+                    Button { JarvisIsland.copy(message); copies += 1; done = true } label: {
+                        Image(systemName: done ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 22, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hovering || done ? 1 : 0)
+                    .help(ru ? "Скопировать" : "Copy")
+                }
+            }
+            Text(message.text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.white.opacity(0.92))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .task(id: copies) {
+            guard done, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+            done = false
+        }
     }
 }

@@ -695,7 +695,10 @@ enum DefaultsKey {
     static let notchProXDRRim = "notchProXDRRim"
     static let edgeDockEnabled = "edgeDockEnabled"
     static let jarvisBridgeEnabled = "jarvisBridgeEnabled" // sfera://jarvis/… commands accepted (default true)
+    static let aiAccessOn = "aiAccessOn"                   // neural networks let in through sfera-mcp (default false)
+    static let aiAccessSections = "aiAccessSections"       // the sections open to them (AIAccess.Section)
     static let jarvisIslandAnswers = "jarvisIslandAnswers" // Jarvis's answers as island banners (default true)
+    static let jarvisIslandImportantOnly = "jarvisIslandImportantOnly" // only texts to copy and what Jarvis calls important (default false)
     static let jarvisIslandInput = "jarvisIslandInput"     // the island's «Джарвис» page takes links and pictures (default true)
     static let jarvisGlowOn = "jarvisGlowOn"               // the screen's edge lights up while Jarvis speaks (default true)
     static let jarvisGlowLook = "jarvisGlowLook"           // 0 aura, 1 rim, 2 ice, 3 from the island
@@ -1307,6 +1310,7 @@ enum Defaults {
         DefaultsKey.notchCalendarWeekNumbers: false,
         DefaultsKey.notchCalendarExcluded: [String](),
         DefaultsKey.jarvisIslandAnswers: true,
+        DefaultsKey.jarvisIslandImportantOnly: false,
         DefaultsKey.jarvisIslandInput: true,
         DefaultsKey.jarvisGlowOn: true,
         DefaultsKey.jarvisGlowLook: 0,

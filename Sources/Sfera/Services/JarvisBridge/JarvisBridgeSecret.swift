@@ -14,8 +14,8 @@ enum JarvisBridgeSecret {
 
     /// The secret in the bridge's folder, made when there is none. Nil when it
     /// can be neither read nor written: then no command is let in.
-    static func current(in folder: URL) -> String? {
-        let file = folder.appendingPathComponent(fileName)
+    static func current(in folder: URL, name: String = fileName) -> String? {
+        let file = folder.appendingPathComponent(name)
         if let data = try? Data(contentsOf: file), let saved = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines), isWellFormed(saved) { return saved }
         var bytes = [UInt8](repeating: 0, count: 32)
@@ -26,8 +26,8 @@ enum JarvisBridgeSecret {
         return (try? Data(contentsOf: file)) == Data(made.utf8) ? made : nil
     }
 
-    static func accepts(_ given: String?, in folder: URL?) -> Bool {
-        guard let folder, let wanted = current(in: folder), let given else { return false }
+    static func accepts(_ given: String?, in folder: URL?, name: String = fileName) -> Bool {
+        guard let folder, let wanted = current(in: folder, name: name), let given else { return false }
         let a = Array(given.utf8), b = Array(wanted.utf8)
         // Every character is looked at, so the time taken tells nothing.
         return a.count == b.count && zip(a, b).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0

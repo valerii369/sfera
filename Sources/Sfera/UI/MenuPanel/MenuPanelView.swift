@@ -1660,7 +1660,7 @@ struct UtilityActionButton: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: PanelRowMetrics.rowHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1679,7 +1679,8 @@ struct UtilityActionButton: View {
             .foregroundStyle(tint)
 #if compiler(>=6.2)
         Button(action: action) {
-            icon.frame(width: 28, height: 28)
+            // As tall as the row, so a row with a button is no taller than the rest.
+            icon.frame(width: PanelRowMetrics.rowHeight, height: PanelRowMetrics.rowHeight)
         }
         .buttonStyle(GlassCircleButtonStyle())
         .environment(\.colorScheme, .dark)
@@ -2038,7 +2039,10 @@ enum PanelRowMetrics {
 
     static func horizontalInset(island: Bool) -> CGFloat { island ? 12 : 10 }
 
-    static func verticalInset(island: Bool) -> CGFloat { island ? 10 : 8 }
+    static func verticalInset(island: Bool) -> CGFloat { island ? 7 : 5 }
+
+    /// Air between the card's edge and its first and last row.
+    static let groupInset: CGFloat = 3
 
     static func separatorInset(island: Bool) -> CGFloat {
         horizontalInset(island: island) + iconWidth + iconSpacing
@@ -2064,6 +2068,7 @@ struct PanelRowGroup<Item: Hashable, Row: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, PanelRowMetrics.groupInset)
         .panelCard(interactive: false, padded: false)
     }
 }
@@ -2075,7 +2080,7 @@ struct PanelRowHighlight: View {
     @Environment(\.notchPresentation) private var notchPresentation
 
     var body: some View {
-        RoundedRectangle(cornerRadius: notchPresentation ? 14 : 7, style: .continuous)
+        RoundedRectangle(cornerRadius: notchPresentation ? 14 : 11, style: .continuous)
             .fill((notchPresentation ? Color.white : Color.primary)
                 .opacity(isVisible ? (notchPresentation ? 0.08 : 0.06) : 0))
             .padding(notchPresentation ? 4 : 3)

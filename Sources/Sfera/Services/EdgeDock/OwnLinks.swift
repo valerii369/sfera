@@ -31,7 +31,8 @@ struct OwnLinks: View {
     @State private var topRow: String?
 
     private var own: OwnMandala { store.mandala }
-    private var start: CGFloat { top + OwnSize.bar + 14 + (way == nil ? 0 : OwnWayBar.height + 8) }
+    private var lid: CGFloat { top + OwnSize.bar + 14 }
+    private var start: CGFloat { lid + (way != nil ? OwnWayBar.height + 8 : own.spheres.count > 1 ? OwnSize.bar + 10 : 0) }
     /// The way shows once it is all set up.
     private var way: OwnWay? { own.isReady ? own.way : nil }
     /// The wheel of shares, not the ring with its links.
@@ -84,8 +85,8 @@ struct OwnLinks: View {
                     .transition(.opacity)
             } else {
                 // Being set up, the ring and its buttons stand on it, under the steps.
-                OwnGlass().frame(width: size.width + OwnGlass.over * 2, height: size.height - start + OwnGlass.over + 4)
-                    .offset(x: -OwnGlass.over, y: start - 6)
+                OwnGlass().frame(width: size.width + OwnGlass.over * 2, height: size.height - lid + OwnGlass.over + 4)
+                    .offset(x: -OwnGlass.over, y: lid - 6)
             }
             ZStack(alignment: .topLeading) {
                 if let way, segments { shares(wheel, way).offset(x: aside) } else {
@@ -106,7 +107,7 @@ struct OwnLinks: View {
                     }
                 }
                 if !flow, !alone { side(wheel).transition(.opacity) }
-                if chosen != nil, !own.isReady { pair.position(x: wheel.front.x + wheel.pairShift, y: wheel.front.y + 34 * wheel.scale + 28).transition(.opacity) }
+                if drawing { done.position(x: wheel.front.x + wheel.pairShift, y: wheel.front.y + 34 * wheel.scale + 28).transition(.opacity) }
             }
             .environment(\.ownRound, round)
             .environment(\.ownLevels, levels)
@@ -121,20 +122,25 @@ struct OwnLinks: View {
                 OwnTrain(parts: parts, links: links, lit: front?.id, narrowed: store.only != nil, width: size.width, ru: ru) { store.tied = $0 }
                     .position(x: axis, y: start + wheel.size.height + 8 + OwnTrain.height / 2).transition(.opacity)
             }
+            // Under the finished picture, at its right.
+            if train > 0, !segments {
+                reset.frame(width: size.width, height: OwnTrain.height, alignment: .trailing).offset(y: start + wheel.size.height + 8).transition(.opacity)
+            }
             if let way {
                 OwnWayBar(way: way, today: programs.today, width: size.width, ru: ru).offset(y: top + OwnSize.bar + 14)
                 if let index = store.timing, index <= way.last { term(way, index) }
                 if let won = store.won { news(won).position(x: size.width / 2, y: min(size.height - OwnSize.button / 2 - 4, start + wheel.size.height + train + OwnGlass.over + 8 + OwnSize.button / 2)).transition(.opacity) }
             }
             if let told = store.told, let point = own.centre.points.first(where: { $0.id == told.point }), !point.within.isEmpty { words(point.within, by: told.row) }
+            // Over the ring: what one is busy with.
+            if !own.isReady, own.spheres.count > 1 { pair.position(x: wheel.middle.x, y: lid + 6 + OwnSize.bar / 2) }
             if !own.isReady { foot.position(x: size.width / 2, y: size.height - OwnSize.button / 2 - 4) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .coordinateSpace(.named(Self.space))
         .onAppear {
-            // Opened again, all is as it was left.
-            if !own.isReady { store.linking = false }
-            if chosen == nil, own.spheres.count > 1, !(store.whole && store.tied == nil && !store.linking) { store.tied = store.firstTied }
+            // Opened again, all is as it was left; being set up, no sphere is held.
+            if !own.isReady { store.beginLinks() } else if chosen == nil, own.spheres.count > 1, !(store.whole && store.tied == nil && !store.linking) { store.tied = store.firstTied }
             turn = Double(spheres.firstIndex { $0.id == front?.id } ?? 0)
         }
         // Another wheel altogether: it does not turn to where it is.
@@ -369,32 +375,25 @@ struct OwnLinks: View {
                 + (cards.isEmpty ? [OwnLine(id: "no \(id)", sphere: sphere.id, kind: .quiet(none))] : cards)
         }
         let quiet = store.only == nil ? (ru ? "Ничего не отмечено" : "Nothing marked") : ru ? "Среди выбранных сфер – ничего" : "None of the spheres chosen"
-        return group("out", ru ? "Она запускает" : "It sets off", links.filter { $0.from == sphere.id }, goes: true, none: quiet)
+        return group("out", ru ? "Она запускает" : "It sets off", links.filter { $0.from == sphere.id }, goes: true,
+                     none: own.isReady ? quiet : ru ? "Нажмите сферы на круге" : "Press spheres on the ring")
             + group("back", ru ? "Её запускают" : "Set it off", links.filter { $0.to == sphere.id }, goes: false,
                     none: own.isReady ? quiet : ru ? "Появится само" : "Comes by itself")
     }
 
-    /// Over the front sphere, on its upper rim: its points and its links.
+    /// Links first, then the points: a menu over the ring.
     private var pair: some View {
-        HStack(spacing: 2) {
-            tool(ru ? "Пункты" : "Points", on: !store.linking, help: ru ? "Пункты этой сферы" : "This sphere's points") { store.linking = false }
-            tool(ru ? "Связи" : "Links", on: store.linking, help: own.isReady ? (ru ? "Что она запускает и что запускает её" : "What it sets off, and what sets it off")
-                 : ru ? "Отметить, что она запускает: стрелки пойдут от неё" : "Mark what it sets off: arrows go from it") { store.linking = true }
-        }
-        .padding(3)
-        .background(Capsule().fill(Color.black.opacity(0.7)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8))
-        .fixedSize()
+        OwnSwitch(parts: [
+            .init(title: ru ? "Связи" : "Links", on: store.linking, help: ru ? "Отметить, какая сфера что запускает" : "Mark which sphere sets off which") { if !store.linking { store.beginLinks() } },
+            .init(title: ru ? "Пункты" : "Points", on: !store.linking, help: ru ? "Пункты каждой сферы" : "The points of every sphere") { store.beginPoints() }
+        ], least: size.width < 760 ? 96 : 132)
     }
 
-    private func tool(_ title: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.65))
-                .padding(.horizontal, 11).frame(height: 28)
-                .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.001)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain).help(help).accessibilityAddTraits(on ? .isSelected : [])
+    /// By the sphere held: its links are marked, and it is let go of.
+    private var done: some View {
+        OwnButton(symbol: "checkmark", title: ru ? "Готово" : "Done", main: true, leads: true,
+                  help: ru ? "Связи этой сферы отмечены, можно выбрать другую (Esc)" : "This sphere's links are marked, another can be taken (Esc)") { store.letGo() }
+            .fixedSize()
     }
 
     // MARK: Every sphere's points
@@ -418,27 +417,46 @@ struct OwnLinks: View {
     /// With no sphere chosen: which still have no link.
     private var whole: some View {
         let loose = own.spheres.filter { s in !own.links.contains { $0.to == s.id || $0.from == s.id } }.map(\.name)
+        let how = ru ? "Нажмите сферу, отметьте на круге, что она запускает, и нажмите «Готово». Потом можно взять следующую." : "Press a sphere, mark on the ring what it sets off, and press “Done”. Then take the next one."
         let text = own.spheres.count < 2 ? (ru ? "Здесь отмечают, какая сфера что запускает." : "Here one marks which sphere sets off which.")
-            : own.links.isEmpty ? (ru ? "Например: голос запускает деньги. Стрелка пойдёт от голоса к деньгам." : "For example: voice sets off money. The arrow goes from voice to money.")
-            : loose.isEmpty ? (ru ? "Связи отмечены у каждой сферы." : "Every sphere has its links.")
-            : ru ? "Ещё без связей: \(loose.joined(separator: ", "))." : "Still without links: \(loose.joined(separator: ", "))."
+            : own.links.isEmpty ? how
+            : (loose.isEmpty ? (ru ? "Связи отмечены у каждой сферы." : "Every sphere has its links.")
+               : ru ? "Ещё без связей: \(loose.joined(separator: ", "))." : "Still without links: \(loose.joined(separator: ", ")).") + "\n\n" + how
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(ru ? "Связи" : "Links").font(.system(size: 16, weight: .semibold))
                 if !own.links.isEmpty {
                     Text("\(own.links.count)").font(.system(size: 13)).monospacedDigit().foregroundStyle(.white.opacity(0.5))
-                    SelfWorkRoundButton(symbol: "trash", size: OwnSize.round, help: ru ? "Убрать все связи" : "Take all links away") { store.askClear(ru: ru) }
                 }
             }
             Text(text).font(.system(size: 13)).lineSpacing(3).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
+    /// Every link away at once, asked about first; there only while there are
+    /// links. Set up, it gives its place to the word that takes it back:
+    /// being set up, that word stands at the left of the foot.
+    @ViewBuilder private var reset: some View {
+        if !own.links.isEmpty {
+            let help = ru ? "Убрать все связи между сферами. Сферы и пункты останутся" : "Takes every link between the spheres away. Spheres and points stay"
+            if size.width < 900 {
+                SelfWorkRoundButton(symbol: "arrow.counterclockwise", size: OwnSize.button, help: help) { store.askClear(ru: ru) }
+            } else {
+                OwnButton(symbol: "arrow.counterclockwise", title: ru ? "Сбросить связи" : "Reset links", help: help) { store.askClear(ru: ru) }
+            }
+        } else if own.isReady, let before = store.before, !before.mandala.links.isEmpty {
+            HStack(spacing: 8) {
+                if size.width >= 900 { Text(before.did).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).fixedSize() }
+                OwnButton(symbol: "arrow.uturn.backward", title: ru ? "Отменить" : "Undo", help: ru ? "Вернуть связи, как были" : "Puts the links back as they were") { withAnimation(.easeOut(duration: 0.18)) { store.undo() } }
+            }
+        }
+    }
+
     private var hint: String {
         if own.spheres.count < 2 { return "" }
-        if let chosen, drawing { return ru ? "Нажмите сферы, которые запускает «\(chosen.name)». Нажать ещё раз – убрать связь" : "Press the spheres “\(chosen.name)” sets off. Press again to take a link away" }
+        if let chosen, drawing { return ru ? "Отметьте, что запускает «\(chosen.name)». Нажать ещё раз – убрать связь" : "Mark what “\(chosen.name)” sets off. Press again to take a link away" }
         if chosen != nil { return ru ? "Нажмите другую сферу, и кольцо повернётся к ней" : "Press another sphere, and the ring turns to it" }
-        if store.linking { return ru ? "Нажмите сферу, от которой пойдёт связь" : "Press the sphere the link goes from" }
+        if store.linking { return ru ? "Нажмите сферу, от которой пойдут связи" : "Press the sphere the links go from" }
         return ru ? "Нажмите сферу, чтобы увидеть её пункты и связи" : "Press a sphere to see its points and links"
     }
 
@@ -471,9 +489,13 @@ struct OwnLinks: View {
             OwnFoot.back(gap, ru)
         } else {
             HStack(spacing: 8) {
+                // Each side has its own: all the links, or this sphere's points.
+                if store.linking { reset }
                 if let chosen {
-                    OwnButton(symbol: "square.and.pencil", title: ru ? "Изменить пункты" : "Change points", help: ru ? "На шаге 4, сразу в этой сфере" : "In step 4, in this sphere") {
-                        withAnimation(.easeInOut(duration: 0.22)) { store.go(.fill); store.fill(chosen.id) }
+                    if !store.linking {
+                        OwnButton(symbol: "square.and.pencil", title: ru ? "Изменить пункты" : "Change points", help: ru ? "На шаге 4, сразу в этой сфере" : "In step 4, in this sphere") {
+                            withAnimation(.easeInOut(duration: 0.22)) { store.go(.fill); store.fill(chosen.id) }
+                        }
                     }
                     // Linking, the next one that sets nothing off yet.
                     if let next = store.linking ? store.nextLoose : store.nextTied {
@@ -483,7 +505,7 @@ struct OwnLinks: View {
                     OwnButton(symbol: "arrow.right", title: own.links.isEmpty ? (ru ? "Проставить связи" : "Mark links") : ru ? "Продолжить связи" : "Go on",
                               leads: true, help: next.name) { store.link(from: next.id) }
                 }
-                OwnButton(symbol: "checkmark", title: ru ? "Завершить настройку" : "Finish setting up", main: true, leads: true,
+                OwnButton(symbol: "checkmark", title: ru ? "Завершить настройку" : "Finish setting up", main: !drawing, leads: true,
                           help: ru ? "Связи и пункты можно дополнить потом: кнопка «Настроить»" : "Links and points can be added later, by “Set up”") {
                     withAnimation(.easeInOut(duration: 0.3)) { store.finishSetup() }
                 }

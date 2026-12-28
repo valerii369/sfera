@@ -61,6 +61,8 @@ fi
 # Sources/NowPlayingAdapter. Staged under Contents/Frameworks, signed on its own.
 NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
 NOW_PLAYING_ADAPTER="libSferaNowPlaying.dylib"
+# What neural networks start to speak MCP with the app.
+MCP_PROGRAM="sfera-mcp"
 TARGET="arm64-apple-macosx14.0"
 ENTITLEMENTS="Resources/Sfera.entitlements"
 LEGACY_IDENTITY="Vorssaint Utils Signing"
@@ -338,6 +340,9 @@ if (( TEST )); then
         Sources/Sfera/Services/Recorder/RecordingSharingSupport.swift
         Sources/Sfera/Services/PrivateFileStore.swift
         Sources/Sfera/Services/JarvisBridge/JarvisBridgeSecret.swift
+        Sources/Sfera/Services/JarvisBridge/AIAccess.swift
+        Sources/SferaMCP/MCPServer.swift
+        Sources/SferaMCP/SferaTools.swift
         Sources/Sfera/Services/Recorder/RecorderTakeStore.swift
         Sources/Sfera/Services/Recorder/RecorderPresetImageStore.swift
         Sources/Sfera/Services/Recorder/RecorderMotion.swift
@@ -532,6 +537,10 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
     Sources/Sfera/Services/Notch/NotchPlaybackCommand.swift \
     -o "build/$NOW_PLAYING_ADAPTER"
 
+echo "▸ Compiling MCP program…"
+swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -module-name SferaMCP \
+    Sources/SferaMCP/*.swift -o "build/$MCP_PROGRAM"
+
 echo "▸ Generating app icon…"
 swift Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
@@ -569,6 +578,7 @@ STAGE_TMP="$(mktemp -d)"
 STAGE="$STAGE_TMP/$APP_NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE"
+cp "build/$MCP_PROGRAM" "$STAGE/Contents/MacOS/$MCP_PROGRAM"
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
@@ -634,6 +644,19 @@ codesign_app() {
     fi
 }
 
+codesign_mcp_program() {
+    local target="$1"
+    if [[ -n "$DEVID" ]]; then
+        codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
+            --identifier "local.valerii.sfera.mcp" --sign "$DEVID" "$target"
+    elif legacy_identity_installed; then
+        codesign --force --strip-disallowed-xattrs --identifier "local.valerii.sfera.mcp" \
+            --sign "$LEGACY_IDENTITY" "$target"
+    else
+        codesign --force --strip-disallowed-xattrs --identifier "local.valerii.sfera.mcp" --sign - "$target"
+    fi
+}
+
 codesign_now_playing_adapter() {
     local target="$1"
     if [[ -n "$DEVID" ]]; then
@@ -660,6 +683,7 @@ sign_bundle() {
         echo "  signing ad-hoc (no identity installed — run Tools/setup-signing.sh)"
     fi
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+    [[ -f "$bundle/Contents/MacOS/$MCP_PROGRAM" ]] && codesign_mcp_program "$bundle/Contents/MacOS/$MCP_PROGRAM"
     codesign_app "$bundle"
 
     # If local filesystem metadata invalidates the first signature, sign once
@@ -668,6 +692,7 @@ sign_bundle() {
         echo "  re-signing after filesystem metadata settled"
         xattr -c -r "$bundle" 2>/dev/null || true
         [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+        [[ -f "$bundle/Contents/MacOS/$MCP_PROGRAM" ]] && codesign_mcp_program "$bundle/Contents/MacOS/$MCP_PROGRAM"
         codesign_app "$bundle"
     fi
     [[ -f "$executable" ]] && codesign --verify --strict "$executable"

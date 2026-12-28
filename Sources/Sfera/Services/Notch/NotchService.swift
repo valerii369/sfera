@@ -652,8 +652,12 @@ final class NotchService: ObservableObject {
         return pageSize(in: expandedGeometry, module: selected,
                         detail: selectedMetric != nil, panel: showingAppPanel,
                         musicExtraHeight: musicExtras && musicDetailVisible ? geometry.musicExtrasHeight : 0,
-                        capturePreviewHeight: captureContent == nil ? nil : captureContentHeight)
+                        capturePreviewHeight: captureContent == nil ? nil : captureContentHeight,
+                        jarvisHeight: selected == .jarvis ? jarvisTextHeight(width: expandedGeometry.contentWidth) : nil)
     }
+
+    /// The page height that shows Jarvis's text to copy whole; nil without one.
+    private func jarvisTextHeight(width: CGFloat) -> CGFloat? { JarvisIsland.shared.cardPageHeight(width: width) }
 
     /// The open island as Settings previews a section: at rest, with no
     /// detail, app panel, capture or media editor in front of the page.
@@ -697,7 +701,7 @@ final class NotchService: ObservableObject {
 
     private func pageSize(in geometry: NotchGeometry, module: NotchModule, detail: Bool, panel: Bool,
                           musicExtraHeight: CGFloat,
-                          capturePreviewHeight: CGFloat?) -> CGSize {
+                          capturePreviewHeight: CGFloat?, jarvisHeight: CGFloat? = nil) -> CGSize {
         let controls = NotchSupport.controls()
         let sliders = controls.filter(\.isLevel).count
         let shortcuts = controls.filter { !$0.isLevel }.count
@@ -716,7 +720,8 @@ final class NotchService: ObservableObject {
                                      calendarHeight: module == .calendar && !detail && !panel && PanelSurface.usesOwnWindow
                                         && NotchCalendarShown.count > 1
                                         ? NotchCalendarShown.pageHeight(NotchCalendarService.shared.events, now: Date(),
-                                                                        shown: NotchCalendarShown.count) : nil)
+                                                                        shown: NotchCalendarShown.count) : nil,
+                                     jarvisHeight: jarvisHeight)
     }
 
     /// The bar's buttons, read with the geometry rather than on every layout pass.
@@ -760,6 +765,11 @@ final class NotchService: ObservableObject {
             result.sectionsButtonInRow = false
             // The app panel and a metric read as one more page, as wide as the player.
             if !showingSections, showingAppPanel || selectedMetric != nil { result.pageContentWidth = NotchLayout.pageContentWidth }
+        }
+        // A text that does not fit the taller island makes it wider as well.
+        if selected == .jarvis, !showingSections, !showingAppPanel, selectedMetric == nil,
+           let wanted = jarvisTextHeight(width: result.contentWidth) {
+            result.widen(forText: wanted)
         }
         return result
     }
@@ -3881,6 +3891,18 @@ final class NotchService: ObservableObject {
                 .sink { [weak self] _ in
                     guard let self, PanelSurface.usesOwnWindow, NotchCalendarShown.count > 1,
                           self.expanded, self.selected == .calendar else { return }
+                    self.refreshPresentation()
+                }.store(in: &subscriptions)
+        }
+        if modules.contains(.jarvis) {
+            // The page grows for a text to copy and shrinks once it is closed.
+            // A question brings the field back under it.
+            JarvisIsland.shared.$card.removeDuplicates().map { _ in () }
+                .merge(with: JarvisIsland.shared.$question.removeDuplicates().map { _ in () })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.expanded, self.selected == .jarvis else { return }
+                    self.objectWillChange.send()
                     self.refreshPresentation()
                 }.store(in: &subscriptions)
         }

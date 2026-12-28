@@ -55,7 +55,7 @@ enum SettingsDirectory {
             id: .feature(.mixer), destination: AppFeature.mixer.settingsDestination,
             title: AppFeature.mixer.hubTitle(s, hub: FeatureStrings.hub(language)), icon: AppFeature.mixer.symbolName) : nil
         let groups: [(String, [SettingsSidebarItem?])] = [
-            (ru ? "Главное" : "Main", [row(.general), row(.notch), row(.sidePanel), menuBar, row(.monitor), JarvisControl.isHere ? row(.jarvis) : nil]),
+            (ru ? "Главное" : "Main", [row(.general), row(.notch), row(.sidePanel), menuBar, row(.monitor), JarvisControl.isHere ? row(.jarvis) : nil, row(.ai)]),
             (ru ? "Инструменты" : "Tools", [
                 row(.screenshot, title: ru ? "Снимки и запись" : nil), row(.clipboard), row(.shelf), row(.quickTools),
                 row(.energy, title: s.keepAwakeTitle), mixer, row(.radialMenu)]),
@@ -271,6 +271,8 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .icons, title: language == .ru ? "Папки и значки" : "Folders and icons", icon: "folder.fill",
                                       keywords: language == .ru ? ["иконки", "чёрные папки", "тёмные значки"] : ["black folders", "dark icons"]),
                 SettingsDirectoryItem(page: .jarvis, title: language == .ru ? "Джарвис" : "Jarvis", icon: "waveform"),
+                SettingsDirectoryItem(page: .ai, title: language == .ru ? "Нейросети" : "Neural networks", icon: "brain",
+                                      keywords: ["Claude", "ChatGPT", "Codex", "MCP"]),
                 SettingsDirectoryItem(page: .advanced, title: language == .ru ? "Данные и сброс" : "Data and reset", icon: "externaldrive",
                                       keywords: [s.tabAdvanced, FeatureStrings.backup(language).title, s.advancedResetSection]),
                 SettingsDirectoryItem(page: .about, title: s.tabAbout, icon: "info.circle",
