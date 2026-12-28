@@ -482,6 +482,7 @@ if (( TEST )); then
         Sources/Sfera/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Sfera/Core/SecureInputSupport.swift
         Sources/Sfera/Services/EdgeDock/RecordFile.swift
+        Sources/Sfera/Services/EdgeDock/Transfer.swift
         Sources/Sfera/Services/EdgeDock/StateLog.swift
         Tests/*.swift
         build/generated-tests/*.swift
@@ -585,6 +586,7 @@ cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
+cp format/records.json "$STAGE/Contents/Resources/records.json"
 cat NOTICE.txt LICENSE > "$STAGE/Contents/Resources/LICENSE.txt"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"

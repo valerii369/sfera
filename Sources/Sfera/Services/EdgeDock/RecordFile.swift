@@ -81,17 +81,23 @@ final class Records {
         case unreadable([String])
     }
 
-    /// Records from outside take the place of the ones here, on screen and on
-    /// disk: all of the files, or none of them.
-    func take(_ incoming: [String: Data]) -> Taken {
-        let names = incoming.keys.sorted()
+    /// Why these files cannot take records from outside now; nil, they can.
+    func refusal(_ names: [String]) -> Taken? {
+        let names = names.sorted()
         let closed = names.filter { name in
             guard let state = files[name]?.state else { return true }
             return state == .closed || state == .broken
         }
         guard closed.isEmpty else { return .closed(closed) }
         let busy = names.filter { files[$0]!.isBusy }
-        guard busy.isEmpty else { return .busy(busy) }
+        return busy.isEmpty ? nil : .busy(busy)
+    }
+
+    /// Records from outside take the place of the ones here, on screen and on
+    /// disk: all of the files, or none of them.
+    func take(_ incoming: [String: Data]) -> Taken {
+        let names = incoming.keys.sorted()
+        if let refusal = refusal(names) { return refusal }
         // All of it is read first, so nothing is put in by halves.
         var ready: [(file: AnyRecordFile, put: () -> Void)] = []
         var unreadable: [String] = []

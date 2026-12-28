@@ -446,6 +446,7 @@ enum DefaultsKey {
     // so an exported list still points somewhere on another Mac. Empty means
     // the bar looks for no files at all, which is the setting out of the box.
     static let commandBarFileScopes = "commandBarFileScopes"
+    static let transferUndo = "transferUndo"                // the copy made before the last load from the site
     static let scratchpadRetention = "scratchpadRetention"   // never | day | week | month
     /// The document a closed or expired pad is appended to; empty = none chosen.
     static let scratchpadArchivePath = "scratchpadArchivePath"

@@ -1042,7 +1042,7 @@ final class EdgeDockService {
 
 /// Two coins, one behind the other: the system has no such symbol, and its
 /// banknote is a plain rectangle beside the other buttons.
-private struct CoinsGlyph: View {
+struct CoinsGlyph: View {
     static let name = "coins"
     private let coin: CGFloat = 15, line: CGFloat = 1.6
 

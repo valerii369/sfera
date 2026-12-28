@@ -26,6 +26,7 @@ struct AdvancedSettings: View {
     var body: some View {
         SettingsForm(l10n.language == .ru ? "Данные и сброс" : "Data and reset") {
             DataCopiesCard(ru: l10n.language == .ru)
+            TransferCard(ru: l10n.language == .ru)
             StatsResetCard(ru: l10n.language == .ru)
             SettingsSection(backup.title) {
                 SettingsNote(backup.description)

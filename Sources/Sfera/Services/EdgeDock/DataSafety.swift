@@ -180,6 +180,20 @@ final class DataBackup: ObservableObject {
         return folder
     }
 
+    /// The scratchpad has a file of its own, not among the daily copies: it is
+    /// kept beside them before something takes its place.
+    static let padsName = "Черновик.json"
+
+    func keepPads(in folder: URL) -> Bool {
+        guard let pads = ScratchpadService.shared.transferDocument() else { return false }
+        return (try? pads.write(to: folder.appendingPathComponent(Self.padsName), options: .atomic)) != nil
+    }
+
+    /// The pads of a copy that has them, after today's are kept in `kept`.
+    func restorePads(_ pads: Data, keeping kept: URL) -> Bool {
+        keepPads(in: kept) && ScratchpadService.shared.takeTransferred(pads)
+    }
+
     /// Today's copy of a file that has just turned out unreadable may be the
     /// last good one: it steps aside before anything can be copied over it.
     fileprivate func keepBeforeDamage(_ name: String) {
@@ -228,6 +242,7 @@ final class DataBackup: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let found = DataFiles.names.filter { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+        let padsFile = folder.appendingPathComponent(Self.padsName), hasPads = FileManager.default.fileExists(atPath: padsFile.path)
         guard !found.isEmpty else {
             let alert = NSAlert()
             alert.messageText = ru ? "В этой папке нет данных Sfera Guro" : "No Sfera Guro data in this folder"
@@ -237,7 +252,7 @@ final class DataBackup: ObservableObject {
         }
         let alert = NSAlert()
         alert.messageText = ru ? "Восстановить данные из «\(folder.lastPathComponent)»?" : "Restore from “\(folder.lastPathComponent)”?"
-        alert.informativeText = (ru ? "Вернутся: " : "Brings back: ") + found.joined(separator: ", ")
+        alert.informativeText = (ru ? "Вернутся: " : "Brings back: ") + (found + (hasPads ? [Self.padsName] : [])).joined(separator: ", ")
             + (ru ? ".\n\nТекущие данные сначала сохранятся отдельной копией «до восстановления», потом Sfera Guro перезапустится."
                   : ".\n\nToday's data is first kept as a copy of its own, then Sfera Guro restarts.")
         alert.addButton(withTitle: ru ? "Восстановить" : "Restore")
@@ -246,8 +261,10 @@ final class DataBackup: ObservableObject {
         // All of the copy is read first, so nothing is put back by halves: a
         // copy still in iCloud may not open without the network.
         let read = found.compactMap { name in (try? Data(contentsOf: folder.appendingPathComponent(name))).map { (name, $0) } }
-        guard read.count == found.count,
-              copyNow(label: "до восстановления " + DateFormatter.sferaStamp.string(from: Date())) != nil else {
+        let pads = hasPads ? try? Data(contentsOf: padsFile) : nil
+        guard read.count == found.count, (pads != nil) == hasPads,
+              let kept = copyNow(label: "до восстановления " + DateFormatter.sferaStamp.string(from: Date())),
+              pads.map({ restorePads($0, keeping: kept) }) ?? true else {
             tellNotRestored(ru ? "Копия не читается целиком или текущие данные не удалось сохранить. Ничего не изменилось. Если копия в iCloud, проверьте интернет и место на диске."
                                : "The copy could not be read in full, or today's data could not be kept. Nothing was changed. If the copy is in iCloud, check the network and the free space.")
             return

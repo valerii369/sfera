@@ -158,15 +158,15 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     // MARK: - Document
 
     @discardableResult
-    private func loadApplyingRetention() -> Bool {
+    private func loadApplyingRetention(clearing: Bool = true) -> Bool {
         if hasLoaded, let document, document != store.lastSavedDocument {
             flushSave()
             return true
         }
         let defaults = UserDefaults.standard
         let defaultName = FeatureStrings.scratchpad(L10n.shared.language).pageTitle
-        let retention = ScratchpadRetention.sanitized(
-            defaults.string(forKey: DefaultsKey.scratchpadRetention))
+        let retention = clearing ? ScratchpadRetention.sanitized(
+            defaults.string(forKey: DefaultsKey.scratchpadRetention)) : .never
         do {
             let loaded = try store.load(defaultName: defaultName, retention: retention, now: Date())
             apply(loaded)
@@ -265,6 +265,33 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         hasLoaded = false
         document = nil
         store = ScratchpadStore(directoryURL: PrivateFileStore.containerURL, defaults: .standard)
+    }
+
+    // MARK: - Records from the site
+
+    /// The pads as they are now, saved; nil when they cannot be read or a
+    /// dialog of theirs is open. Looking clears nothing, however old.
+    func transferDocument() -> Data? {
+        guard !modalInteractionActive else { return nil }
+        if hasLoaded { flushSave() } else { loadApplyingRetention(clearing: false) }
+        return hasLoaded && !saveFailed ? document?.encoded() : nil
+    }
+
+    /// Puts in the pads joined with the ones from the site, or from a copy. A
+    /// sheet that is not as it was here starts its waiting now, or an old one
+    /// would be cleared at once.
+    func takeTransferred(_ data: Data) -> Bool {
+        guard !modalInteractionActive, hasLoaded, let current = document,
+              var next = ScratchpadDocument.decoded(data, defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle) else { return false }
+        let retention = ScratchpadRetention.sanitized(UserDefaults.standard.string(forKey: DefaultsKey.scratchpadRetention))
+        let now = Date()
+        for index in next.pads.indices where !current.pads.contains(next.pads[index])
+            && ScratchpadSupport.shouldClear(lastEdited: next.pads[index].modifiedAt, now: now, retention: retention) {
+            next.pads[index].modifiedAt = now
+        }
+        guard save(next) else { return false }
+        apply(next)
+        return true
     }
 
     // MARK: - Actions

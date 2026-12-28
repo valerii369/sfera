@@ -64,8 +64,8 @@ struct ScratchpadPad: Codable, Equatable, Identifiable {
 /// The whole scratchpad state travels as one small document. Stable ids keep
 /// selection independent from names, while array order is the tab order.
 struct ScratchpadDocument: Codable, Equatable {
-    /// Keeps the tab strip and Settings backup deliberately small without
-    /// imposing a limit on the text inside any pad.
+    /// How many can be made by hand. More may come from the site: those are
+    /// all kept.
     static let maximumPadCount = 12
     static let maximumNameLength = 40
 
@@ -98,7 +98,7 @@ struct ScratchpadDocument: Codable, Equatable {
     func sanitized(defaultName: String) -> ScratchpadDocument {
         var seen = Set<UUID>()
         var cleanPads: [ScratchpadPad] = []
-        for pad in pads.prefix(Self.maximumPadCount) where seen.insert(pad.id).inserted {
+        for pad in pads where seen.insert(pad.id).inserted {
             let fallback = ScratchpadSupport.nextPadName(defaultName: defaultName,
                                                          existingNames: cleanPads.map(\.name))
             let name = ScratchpadSupport.sanitizedPadName(pad.name)
@@ -514,10 +514,8 @@ enum ScratchpadSupport {
         let used = Set(existingNames)
         let firstName = "\(safeBase) 1"
         guard used.contains(safeBase) || used.contains(firstName) else { return firstName }
-        for number in 2...ScratchpadDocument.maximumPadCount where !used.contains("\(safeBase) \(number)") {
-            return "\(safeBase) \(number)"
-        }
-        return "\(safeBase) \(existingNames.count + 1)"
+        let number = (2...).first { !used.contains("\(safeBase) \($0)") } ?? existingNames.count + 1
+        return "\(safeBase) \(number)"
     }
 
     static func requiresCloseConfirmation(_ pad: ScratchpadPad) -> Bool {

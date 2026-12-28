@@ -10,7 +10,7 @@ OUT="$1"
 mkdir -p "$OUT"
 # Seven coin sounds come from Mixkit: its licence allows them inside the app,
 # not next to the source.
-git archive HEAD -- Sources Tests Tools Resources build.sh Package.swift LICENSE NOTICE.txt README.md CHANGELOG.md .gitignore \
+git archive HEAD -- Sources Tests format Tools Resources build.sh Package.swift LICENSE NOTICE.txt README.md CHANGELOG.md .gitignore \
     ':(exclude)Resources/Sounds/SferaPay*' | tar -x -C "$OUT"
 cat > "$OUT/ПРОЧТИ.txt" <<'T'
 Исходный код Sfera Guro. Сборка: ./build.sh (нужны macOS 26 или новее и Xcode).

@@ -1,0 +1,271 @@
+{
+  "about": [
+    "Что лежит в файлах записей Sfera Guro. Одно описание для программы на Mac и для сайта.",
+    "UUID – заглавными буквами. Date – секунды от 1 января 2001 года, UTC. День без времени – строка 2026-12-28.",
+    "Знак ? – поля может не быть. Новое поле всегда со знаком ?, иначе прежние записи не прочитаются.",
+    "Сначала поле появляется здесь и в программе для Mac, потом на сайте."
+  ],
+  "files": {
+    "tasks.json": "[DayTask]",
+    "ideas.json": "[Idea]",
+    "selfwork.json": "[SelfProgram]",
+    "water.json": "[WaterEntry]",
+    "state.json": "[StateEntry]",
+    "stickers.json": "[Sticker]",
+    "days.json": "[String: DayRecord]",
+    "shelves.json": "[ProjectShelf]",
+    "payments.json": "[PaymentRecord]",
+    "flow.json": "[PaymentRecord]",
+    "finance.json": "FinanceBook",
+    "mymandala.json": "OwnMandala"
+  },
+  "lists": {
+    "TaskKind": ["timer", "pomodoro", "triangle", "interval"],
+    "TaskArea": ["general", "state", "money"],
+    "TaskRepeat": ["once", "daily", "weekdays", "days"],
+    "StickerColor": ["red", "yellow", "green", "mint", "blue", "navy", "violet", "pink"],
+    "StickerPlace": ["list", "desk", "right"],
+    "ProjectShelfKind": ["project", "collection"],
+    "FinancePocket.Kind": ["wallet", "goal"],
+    "FinanceRepeat.Every": ["week", "month", "quarter", "year"]
+  },
+  "records": {
+    "DayTask": {
+      "id": "UUID",
+      "title": "String",
+      "minutes": "Int?",
+      "daily": "Bool",
+      "doneAt": "Date?",
+      "created": "Date",
+      "parentID": "UUID?",
+      "collapsed": "Bool?",
+      "weight": "Int?",
+      "programID": "UUID?",
+      "breath": "TaskBreath?",
+      "area": "TaskArea?",
+      "note": "String?",
+      "schedule": "TaskSchedule?",
+      "later": "Bool?",
+      "links": "[TaskLink]?",
+      "shelfID": "UUID?",
+      "blockID": "UUID?"
+    },
+    "TaskBreath": {
+      "kind": "TaskKind",
+      "inhale": "Int?",
+      "hold": "Int?",
+      "exhale": "Int?",
+      "work": "Int?",
+      "rest": "Int?",
+      "focus": "Int?",
+      "pause": "Int?",
+      "rounds": "Int?",
+      "cycles": "Int?"
+    },
+    "TaskSchedule": {
+      "time": "Int",
+      "repeats": "TaskRepeat",
+      "days": "[Int]",
+      "date": "Date",
+      "alert": "Int?"
+    },
+    "TaskLink": {
+      "id": "UUID",
+      "url": "String",
+      "title": "String?"
+    },
+    "Idea": {
+      "id": "UUID",
+      "title": "String",
+      "note": "String",
+      "steps": "[IdeaStep]",
+      "created": "Date",
+      "taskID": "UUID?",
+      "area": "TaskArea?"
+    },
+    "IdeaStep": {
+      "id": "UUID",
+      "title": "String"
+    },
+    "SelfProgram": {
+      "id": "UUID",
+      "negative": "String",
+      "positive": "String?",
+      "created": "Date",
+      "plusSince": "Date?",
+      "doneDays": "[String]",
+      "partialDays": "[String]?",
+      "taskID": "UUID?",
+      "choiceID": "UUID?",
+      "center": "Int?",
+      "level": "Int?",
+      "deeperID": "UUID?",
+      "plusDeeperID": "UUID?",
+      "sphere": "Int?",
+      "words": "String?",
+      "point": "UUID?"
+    },
+    "WaterEntry": {
+      "id": "UUID",
+      "date": "Date",
+      "ml": "Int"
+    },
+    "StateEntry": {
+      "id": "UUID",
+      "date": "Date",
+      "level": "Int"
+    },
+    "Sticker": {
+      "id": "UUID",
+      "title": "String",
+      "body": "String",
+      "color": "StickerColor",
+      "place": "StickerPlace",
+      "x": "Double?",
+      "y": "Double?",
+      "locked": "Bool",
+      "created": "Date",
+      "shownAt": "Date"
+    },
+    "DayRecord": {
+      "tasksDone": "Int",
+      "tasksPlanned": "Int"
+    },
+    "ProjectShelf": {
+      "id": "UUID",
+      "name": "String",
+      "kind": "ProjectShelfKind",
+      "color": "Int",
+      "folders": "[ProjectShelfFolder]",
+      "blocks": "[ProjectShelfBlock]?",
+      "looseOpen": "Bool?",
+      "points": "[ProjectShelfItem]?",
+      "pointsFolded": "Bool?",
+      "finished": "Date?",
+      "created": "Date"
+    },
+    "ProjectShelfFolder": {
+      "id": "UUID",
+      "name": "String",
+      "folded": "Bool?",
+      "items": "[ProjectShelfItem]"
+    },
+    "ProjectShelfItem": {
+      "id": "UUID",
+      "url": "String?",
+      "title": "String",
+      "body": "String?",
+      "rating": "Int?",
+      "opens": "Int?",
+      "added": "Date"
+    },
+    "ProjectShelfBlock": {
+      "id": "UUID",
+      "name": "String",
+      "created": "Date",
+      "open": "Bool?"
+    },
+    "PaymentRecord": {
+      "id": "UUID",
+      "amount": "Double",
+      "currency": "String",
+      "product": "String",
+      "source": "String",
+      "date": "Date"
+    },
+    "FinanceBook": {
+      "pockets": "[FinancePocket]",
+      "main": "UUID?",
+      "categories": "[FinanceCategory]",
+      "operations": "[FinanceOperation]",
+      "repeats": "[FinanceRepeat]",
+      "spreads": "Bool",
+      "monthLimit": "Double?",
+      "limitCurrency": "String?"
+    },
+    "FinancePocket": {
+      "id": "UUID",
+      "kind": "FinancePocket.Kind",
+      "name": "String",
+      "symbol": "String",
+      "start": "[String: Double]",
+      "target": "Double?",
+      "targetCurrency": "String?",
+      "until": "Date?",
+      "share": "Double?"
+    },
+    "FinanceCategory": {
+      "id": "String",
+      "name": "String",
+      "symbol": "String",
+      "color": "Int",
+      "limit": "Double?",
+      "limitCurrency": "String?"
+    },
+    "FinanceOperation": {
+      "id": "UUID",
+      "amount": "Double",
+      "currency": "String",
+      "from": "UUID",
+      "to": "UUID?",
+      "category": "String?",
+      "note": "String",
+      "date": "Date",
+      "repeatID": "UUID?",
+      "paymentID": "UUID?"
+    },
+    "FinanceRepeat": {
+      "id": "UUID",
+      "amount": "Double",
+      "currency": "String",
+      "from": "UUID",
+      "category": "String?",
+      "note": "String",
+      "every": "FinanceRepeat.Every",
+      "start": "Date",
+      "done": "Int",
+      "reminded": "Int?"
+    },
+    "OwnMandala": {
+      "версия": "Int",
+      "центр": "OwnMandala.Centre",
+      "сферы": "[OwnMandala.Sphere]?",
+      "связи": "[OwnMandala.Link]?",
+      "готова": "Bool?",
+      "путь": "OwnWay?"
+    },
+    "OwnMandala.Centre": {
+      "название": "String",
+      "пункты": "[OwnMandala.Point]"
+    },
+    "OwnMandala.Point": {
+      "id": "UUID",
+      "текст": "String",
+      "сфера": "UUID?",
+      "точка": "UUID?",
+      "есть": "Bool?",
+      "стало": "String?",
+      "оставить": "Bool?",
+      "в установках": "Bool?",
+      "объединяет": "[String]?"
+    },
+    "OwnMandala.Sphere": {
+      "id": "UUID",
+      "название": "String",
+      "знак": "String?"
+    },
+    "OwnMandala.Link": {
+      "от": "UUID",
+      "к": "UUID"
+    },
+    "OwnWay": {
+      "начало": "String",
+      "точки": "[OwnWay.Stop]",
+      "финал": "String"
+    },
+    "OwnWay.Stop": {
+      "id": "UUID",
+      "дата": "String"
+    }
+  }
+}
