@@ -116,7 +116,7 @@ struct KeepAwakeIconPicker: View {
             tintValue = tint.rawValue
         } label: {
             ZStack {
-                if let color = tintColor(tint) {
+                if let color = tint.color {
                     Circle()
                         .fill(color)
                         .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
@@ -162,9 +162,11 @@ struct KeepAwakeIconPicker: View {
         .help(tint.title(l10n.s))
         .accessibilityLabel(tint.title(l10n.s))
     }
+}
 
-    private func tintColor(_ tint: KeepAwakeIconTint) -> Color? {
-        switch tint {
+extension KeepAwakeIconTint {
+    var color: Color? {
+        switch self {
         case .orange: return .orange
         case .green: return .green
         case .blue: return .blue

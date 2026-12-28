@@ -1342,8 +1342,9 @@ enum NotchCapsuleLayout {
     /// A Keep Awake session: the cup, wider than other marks, then the time
     /// it has left measured by its shape, or infinity for a session without
     /// an end.
-    static func keepAwakeSurface(reading: String?, geometry: NotchGeometry) -> CGSize {
+    static func keepAwakeSurface(reading: String?, showsTime: Bool = true, geometry: NotchGeometry) -> CGSize {
         let cup = NotchKeepAwakeSupport.symbolWidth(NotchKeepAwakeSupport.symbol, size: symbolSize)
+        guard showsTime else { return surface(content: cup, maximum: Maximum.activity, geometry: geometry) }
         let right = reading.map { width(NotchSupport.readingShape($0), font: readingFont) }
             ?? NotchKeepAwakeSupport.symbolWidth(NotchKeepAwakeSupport.openSymbol, size: readingFont.pointSize) + air
         return surface(content: cup + spacing + right, maximum: Maximum.activity, geometry: geometry)

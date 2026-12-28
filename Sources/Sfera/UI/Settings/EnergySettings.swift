@@ -21,6 +21,10 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakePauseWhenLocked) private var keepAwakePauseWhenLocked = false
     @AppStorage(DefaultsKey.keepAwakeAutomationRequireAll) private var keepAwakeAutomationRequireAll = false
     @AppStorage(DefaultsKey.showCountdown) private var showCountdown = false
+    @AppStorage(DefaultsKey.keepAwakeMenuBarIcon) private var showsInMenuBar = false
+    @AppStorage(DefaultsKey.notchKeepAwakeActivity) private var showsInIsland = true
+    @AppStorage(DefaultsKey.notchKeepAwakeTime) private var islandTime = true
+    @AppStorage(DefaultsKey.notchEnabled) private var islandOn = false
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var keepAwakeIconTint = KeepAwakeIconTint.orange.rawValue
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var keepAwakeActiveIcon = KeepAwakeActiveIcon.sfera.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
@@ -35,6 +39,7 @@ struct EnergySettings: View {
                 if (focus == nil || focus == .keepAwake), AppFeature.keepAwake.isAvailable {
                     keepAwakeCard
                         .settingsSectionAnchor(.keepAwake, cornerRadius: SettingsMetrics.corner)
+                    keepAwakeIconCard
                     keepAwakeOptionsCard
                 }
                 if (focus == nil || focus == .edgeLight), AppFeature.edgeLight.isAvailable {
@@ -153,6 +158,41 @@ struct EnergySettings: View {
         })
     }
 
+    /// The icon of a running session, and where it is seen: in the island, in
+    /// the menu bar or in both, each with the time left or without it.
+    private var keepAwakeIconCard: some View {
+        let ru = l10n.language == .ru
+        let island = islandOn && features.isAvailable(.notch)
+        let menuBar = ru ? "В строке меню" : "In the menu bar"
+        return SettingsCard(title: ru ? "Значок, пока режим включён" : "Icon while it is on") {
+            KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon, tintValue: $keepAwakeIconTint)
+            Divider()
+            Text(ru ? "Где показывать" : "Where to show it").font(.settingsText)
+            SettingsFeatureSwitchRow(symbol: "capsule.fill", title: ru ? "В Dynamic Island" : "In Dynamic Island",
+                                     caption: islandOn ? (ru ? "Появляется в закрытом острове, пока режим включён." : "Appears in the closed island while it is on.")
+                                                       : (ru ? "Сначала включите Dynamic Island." : "Turn on Dynamic Island first."),
+                                     isOn: $showsInIsland, feature: .notch, enabled: islandOn)
+            if island, showsInIsland { timeRow($islandTime) }
+            SettingsRow(symbol: "menubar.rectangle", title: menuBar,
+                        caption: island ? (ru ? "Появляется вместо значка Sfera Guro, даже если тот скрыт." : "Takes the place of the Sfera Guro icon, even a hidden one.")
+                                        : (ru ? "Без Dynamic Island значок всегда здесь." : "Without Dynamic Island it is always here.")) {
+                Toggle(menuBar, isOn: island ? $showsInMenuBar : .constant(true)).labelsHidden().disabled(!island)
+            }
+            if showsInMenuBar || !island { timeRow($showCountdown) }
+        }
+    }
+
+    private func timeRow(_ isOn: Binding<Bool>) -> some View {
+        let title = l10n.language == .ru ? "Показывать оставшееся время" : "Show the time left"
+        return HStack {
+            Text(title).font(.settingsText).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn).labelsHidden()
+        }
+        // Under the place it belongs to.
+        .padding(.leading, 18)
+    }
+
     /// Everything else Keep Awake can do, one row each.
     private var keepAwakeOptionsCard: some View {
         SettingsCard(title: l10n.s.keepAwakeOptions) {
@@ -163,9 +203,6 @@ struct EnergySettings: View {
             SettingsRow(symbol: "cursorarrow.click.2", title: l10n.s.keepAwakeRightClickToggle,
                         caption: l10n.s.keepAwakeRightClickToggleCaption) {
                 Toggle(l10n.s.keepAwakeRightClickToggle, isOn: $keepAwakeRightClickToggle).labelsHidden()
-            }
-            SettingsRow(symbol: "timer", title: l10n.s.showCountdown) {
-                Toggle(l10n.s.showCountdown, isOn: $showCountdown).labelsHidden()
             }
             SettingsRow(symbol: "display", title: displaySleepStrings.allowDisplaySleep,
                         caption: displaySleepStrings.allowDisplaySleepCaption) {
@@ -192,8 +229,6 @@ struct EnergySettings: View {
                 }
                 .padding(.leading, settingsRowTextInset)
             }
-            Divider()
-            KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon, tintValue: $keepAwakeIconTint)
             if PowerSampler.hasInternalBattery {
                 Divider()
                 SettingsRow(symbol: "battery.25percent", title: l10n.s.batteryDisableBelow,

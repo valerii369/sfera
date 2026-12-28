@@ -7,8 +7,27 @@ import AppKit
 /// those who turn it on. With the island standing in for the menu bar glyph,
 /// it is the one sign left that the Mac is being kept awake.
 enum NotchKeepAwakeSupport {
-    /// The mark of the island's Keep Awake tile, filled as the active tile is.
-    static let symbol = "cup.and.saucer.fill"
+    /// The icon chosen for a running session, as the menu bar draws it. The
+    /// app's own mark is no symbol: the cup gives it its room.
+    static var symbol: String { chosenSymbol ?? "cup.and.saucer.fill" }
+    static var drawsAppMark: Bool { chosenSymbol == nil }
+
+    private static var chosenSymbol: String? {
+        if let name = KeepAwakeActiveIcon.current.systemSymbolName { return name }
+        let own = Defaults.sanitizedMenuBarIconSymbol(UserDefaults.standard.string(forKey: DefaultsKey.menuBarIconSymbol))
+        return NSImage(systemSymbolName: own, accessibilityDescription: nil) == nil ? nil : own
+    }
+
+    /// Whether the time left, or the infinity, stands beside the icon.
+    static func showsTime(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: DefaultsKey.notchKeepAwakeTime)
+    }
+
+    /// What a running session looks like: the island redraws when it changes.
+    static var look: String {
+        "\(symbol) \(drawsAppMark) \(KeepAwakeIconTint.current.rawValue) \(showsTime())"
+    }
+
     /// Where a timed session shows its time left, one without an end shows this.
     static let openSymbol = "infinity"
 
@@ -38,10 +57,11 @@ enum NotchKeepAwakeSupport {
         end.addingTimeInterval(-TimeInterval(minutesLeft(until: end, now: now)) * 60)
     }
 
-    /// The wider of the two sides, the cup or the time left, drawn as the
+    /// The wider of the two sides, the icon or the time left, drawn as the
     /// strip draws them, with the timer's clearance from the silhouette's
     /// curve and air beside the camera.
-    static func stripWing(until end: Date?, now: Date, locale: Locale, in geometry: NotchGeometry) -> CGFloat {
+    static func stripWing(until end: Date?, now: Date, locale: Locale, showsTime: Bool = true,
+                          in geometry: NotchGeometry) -> CGFloat {
         let provisional = geometry.compactTimerGeometry(showsDownloads: false,
                                                         wing: NotchTimerSupport.stripWingRange.lowerBound)
         let height = provisional.compactActivityContentHeight
@@ -54,7 +74,8 @@ enum NotchKeepAwakeSupport {
         let iconSize = NotchTimerSupport.stripIconSize(height: height)
         let mark = symbolWidth(symbol, size: iconSize)
             + provisional.compactActivityEdgeInset(boxHeight: iconSize, radius: iconSize / 2)
-        return max(reading + provisional.compactActivityEdgeInset(boxHeight: textSize * 0.72, radius: 0), mark)
+        let time = showsTime ? reading + provisional.compactActivityEdgeInset(boxHeight: textSize * 0.72, radius: 0) : 0
+        return max(time, mark)
             + NotchTimerSupport.stripCameraGap
     }
 

@@ -3,9 +3,24 @@
 
 import SwiftUI
 
-/// The closed island while Keep Awake runs: the cup of its tile left of the
-/// camera, in the tile's yellow, and on the right the time a timed session
-/// has left, or infinity for one without an end. Both open Controls, where
+/// The icon chosen for a running session, in the room its symbol takes.
+struct NotchKeepAwakeMark: View {
+    let size: CGFloat
+
+    var body: some View {
+        let mark = NotchKeepAwakeSupport.drawsAppMark ? BlackHoleGlyph.mark(symbolName: "") : nil
+        Image(systemName: NotchKeepAwakeSupport.symbol)
+            .font(.system(size: size, weight: .medium))
+            .opacity(mark == nil ? 1 : 0)
+            .overlay {
+                if let mark { Image(nsImage: mark).renderingMode(.template).resizable().scaledToFit().scaleEffect(1.5) }
+            }
+    }
+}
+
+/// The closed island while Keep Awake runs: its chosen icon left of the
+/// camera, in its chosen colour, and on the right, when asked for, the time a
+/// timed session has left, or infinity for one without an end. Both open Controls, where
 /// the tile is. The wings are as wide as the wider side needs.
 struct NotchKeepAwakeStrip: View {
     @ObservedObject var service: NotchService
@@ -41,15 +56,14 @@ struct NotchKeepAwakeStrip: View {
             HStack(spacing: 0) {
                 Group {
                     if wing >= 28 {
-                        Image(systemName: NotchKeepAwakeSupport.symbol)
-                            .font(.system(size: iconSize, weight: .medium))
+                        NotchKeepAwakeMark(size: iconSize)
                     }
                 }
                 .padding(.leading, geometry.compactActivityEdgeInset(boxHeight: iconSize, radius: iconSize / 2))
                 .frame(width: wing, height: height, alignment: .leading)
                 Color.clear.frame(width: geometry.compactActivityCameraGap)
                 Group {
-                    if wing >= 42 {
+                    if wing >= 42, NotchKeepAwakeSupport.showsTime() {
                         if let end {
                             reading(NotchKeepAwakeSupport.compactText(
                                 until: end, now: now, locale: Locale(identifier: l10n.language.rawValue)), size: textSize)
@@ -57,13 +71,16 @@ struct NotchKeepAwakeStrip: View {
                             Image(systemName: NotchKeepAwakeSupport.openSymbol)
                                 .font(.system(size: textSize, weight: .medium))
                         }
+                    } else {
+                        // Its side stays, or the icon would drift to the middle.
+                        Color.clear
                     }
                 }
                 // Digits carry no descenders, so their ink is about the cap height.
                 .padding(.trailing, geometry.compactActivityEdgeInset(boxHeight: textSize * 0.72, radius: 0))
                 .frame(width: wing, height: height, alignment: .trailing)
             }
-            .foregroundStyle(.yellow)
+            .foregroundStyle(KeepAwakeIconTint.current.color ?? .white)
             .frame(height: height)
             .contentShape(Rectangle())
         }

@@ -1946,10 +1946,10 @@ enum SwitcherModelFeatureTests {
         // decision above is made consciously, never by omission.
         let releasePlist = NSDictionary(contentsOfFile: "Resources/Info.plist")
         let plistVersion = (releasePlist?["CFBundleShortVersionString"] as? String) ?? ""
-        suite.expect(plistVersion == "1.0.10",
+        suite.expect(plistVersion == "1.0.11",
                "bumping the app version requires re-deciding the support prompt pin above")
         let plistBuild = (releasePlist?["CFBundleVersion"] as? String) ?? ""
-        suite.expect(plistBuild == "115",
+        suite.expect(plistBuild == "116",
                "every app version needs its own incremented bundle build")
         suite.expect(SupportUpdateIntroInfo.releaseVersion == "3.4.2",
                "the support prompt is prepared for the 3.4.2 stable release")
@@ -2445,7 +2445,7 @@ enum SwitcherModelFeatureTests {
             .components(separatedBy: "func setMicBadgeHeld(_ held: Bool) {").last ?? "")
             .components(separatedBy: "\n    }").first ?? "")
         suite.expect(statusControllerSource
-                        .components(separatedBy: "mustShowForSignal: signal || keepAwakeSignal").count == 4,
+                        .components(separatedBy: "mustShowForSignal: signal || keepAwakeSignal").count == 6,
                "every hide path brings the glyph back for a running Keep Awake")
         suite.expect(keepAwakeHoldCode.contains("heldKeepAwakeSignal = currentKeepAwakeSignal")
                      && keepAwakeHoldCode.contains("heldKeepAwakeSignal = nil")
@@ -2531,6 +2531,8 @@ enum SwitcherModelFeatureTests {
             suite.expect(MenuBarSpacingSupport.islandHidesStatusIcon(in: islandDefaults),
                    "a running island takes the icon's place when asked")
             islandDefaults.set(true, forKey: DefaultsKey.notchHideInFullscreen)
+            suite.expect(!MenuBarSpacingSupport.islandHidesStatusIcon(in: islandDefaults, mustShowForSignal: true),
+                   "a running Keep Awake shown in the menu bar brings the hidden icon back")
             suite.expect(!MenuBarSpacingSupport.islandHidesStatusIcon(
                 in: islandDefaults, hiddenInFullscreen: true),
                    "the menu bar icon returns while the island is hidden in fullscreen")

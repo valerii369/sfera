@@ -46,6 +46,7 @@ enum DefaultsKey {
     static let keepAwakeIconTint = "keepAwakeIconTint"    // KeepAwakeIconTint.rawValue
     static let keepAwakeActiveIcon = "keepAwakeActiveIcon" // KeepAwakeActiveIcon.rawValue
     static let showCountdown = "showCountdownInMenuBar"
+    static let keepAwakeMenuBarIcon = "keepAwakeMenuBarIcon" // the chosen icon in the menu bar while a session runs
     static let statusItemPlacementGeneration = "statusItemPlacementGeneration"
     static let hasOnboarded = "hasOnboarded"
     static let sleepDisabledFlag = "vorssDisabledSleep"   // internal guard for pmset disablesleep
@@ -646,6 +647,7 @@ enum DefaultsKey {
     static let notchAppPanel = "notchAppPanel"
     static let notchHidesMenuBarIcon = "notchHidesMenuBarIcon" // the island takes the glyph's place while it is on
     static let notchKeepAwakeActivity = "notchKeepAwakeActivity" // a running Keep Awake session in the closed island
+    static let notchKeepAwakeTime = "notchKeepAwakeTime" // its time left beside the icon there
     static let notchHoverExpands = "notchHoverExpands"
     static let notchGesturesEnabled = "notchGesturesEnabled"
     static let notchNotificationsEnabled = "notchNotificationsEnabled"
@@ -1136,6 +1138,7 @@ enum Defaults {
         DefaultsKey.keepAwakeIconTint: KeepAwakeIconTint.orange.rawValue,
         DefaultsKey.keepAwakeActiveIcon: KeepAwakeActiveIcon.sfera.rawValue,
         DefaultsKey.showCountdown: false,
+        DefaultsKey.keepAwakeMenuBarIcon: false,
         DefaultsKey.switcherEnabled: true,
         DefaultsKey.switcherTakeOverSystemShortcuts: false,
         DefaultsKey.switcherShortcut: "command:48",
@@ -1287,7 +1290,8 @@ enum Defaults {
         DefaultsKey.notchCaptureControls: true,
         DefaultsKey.notchAppPanel: false,
         DefaultsKey.notchHidesMenuBarIcon: false,
-        DefaultsKey.notchKeepAwakeActivity: false,
+        DefaultsKey.notchKeepAwakeActivity: true,
+        DefaultsKey.notchKeepAwakeTime: true,
         DefaultsKey.notchHoverExpands: true,
         DefaultsKey.notchGesturesEnabled: true,
         DefaultsKey.notchNotificationsEnabled: true,

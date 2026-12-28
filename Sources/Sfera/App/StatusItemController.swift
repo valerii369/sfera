@@ -314,8 +314,13 @@ final class StatusItemController {
         heldMicBadgeActive ?? currentMicBadgeActive
     }
 
+    /// A running session the menu bar is chosen to show.
+    private var keepAwakeShown: Bool {
+        KeepAwakeManager.shared.isActive && MenuBarSpacingSupport.keepAwakeShowsInMenuBar(in: .standard)
+    }
+
     private var currentKeepAwakeSignal: Bool {
-        MenuBarSpacingSupport.keepAwakeSignals(active: KeepAwakeManager.shared.isActive,
+        MenuBarSpacingSupport.keepAwakeSignals(active: keepAwakeShown,
                                                tint: .current, style: .current)
     }
 
@@ -365,7 +370,8 @@ final class StatusItemController {
         let separateMetrics = defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
         let signal = updateAvailable || micBadgeActive
         let islandHides = MenuBarSpacingSupport.islandHidesStatusIcon(
-            in: defaults, hiddenInFullscreen: islandHiddenInFullscreen) && !signal
+            in: defaults, hiddenInFullscreen: islandHiddenInFullscreen,
+            mustShowForSignal: signal || keepAwakeSignal)
         let hidden = islandHides || MenuBarSpacingSupport.shouldHideStatusIcon(
             optionEnabled: optionEnabled,
             separateMetrics: separateMetrics,
@@ -384,7 +390,7 @@ final class StatusItemController {
                 renderedTitleLength: button.attributedTitle.length,
                 mustShowForSignal: signal || keepAwakeSignal)
         mainItemHiddenByChoice = mainItemHidden
-        let keepAwakeActive = KeepAwakeManager.shared.isActive
+        let keepAwakeActive = keepAwakeShown
 
         // refresh() runs on every monitor tick and lands here; re-rendering
         // the same image every 2 seconds would be wasted composition, so the
@@ -460,7 +466,7 @@ final class StatusItemController {
         let metrics = MenuBarMetric.enabled(in: defaults)
         let separateMetrics = defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
 
-        syncTitleTimer(keepAwakeActive: manager.isActive,
+        syncTitleTimer(keepAwakeActive: keepAwakeShown,
                        showsCountdown: defaults.bool(forKey: DefaultsKey.showCountdown),
                        endDate: manager.endDate)
 
@@ -469,7 +475,7 @@ final class StatusItemController {
         // carry its green/yellow/red color; all other runs stay adaptive.
         let title = NSMutableAttributedString()
         var includesCountdown = false
-        if manager.isActive, defaults.bool(forKey: DefaultsKey.showCountdown) {
+        if keepAwakeShown, defaults.bool(forKey: DefaultsKey.showCountdown) {
             let countdown: String
             if let end = manager.endDate {
                 let remaining = max(0, Int(end.timeIntervalSinceNow))
@@ -528,7 +534,8 @@ final class StatusItemController {
             }
             let signal = updateAvailable || renderedMicBadgeActive
             let glyphHidden = (MenuBarSpacingSupport.islandHidesStatusIcon(
-                in: defaults, hiddenInFullscreen: islandHiddenInFullscreen) && !signal)
+                in: defaults, hiddenInFullscreen: islandHiddenInFullscreen,
+                mustShowForSignal: signal || keepAwakeSignal))
                 || MenuBarSpacingSupport.shouldHideStatusIcon(
                     optionEnabled: defaults.bool(forKey: DefaultsKey.menuBarHideIconWithMetrics),
                     separateMetrics: separateMetrics,

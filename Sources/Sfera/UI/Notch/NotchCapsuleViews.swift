@@ -840,8 +840,8 @@ struct NotchCapsuleCalendarStrip: View {
     }
 }
 
-/// A running Keep Awake session: the cup of its tile, then the time it has
-/// left, or infinity for a session without an end. The reading changes once
+/// A running Keep Awake session: its chosen icon, then, when asked for, the
+/// time it has left, or infinity for a session without an end. The reading changes once
 /// a minute, so the clock wakes only then.
 struct NotchCapsuleKeepAwakeStrip: View {
     @ObservedObject var service: NotchService
@@ -867,20 +867,22 @@ struct NotchCapsuleKeepAwakeStrip: View {
     }
 
     private func row(end: Date?, now: Date) -> some View {
-        NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
+        let tint = KeepAwakeIconTint.current.color ?? .white
+        return NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
             HStack(spacing: CapsuleLayout.spacing) {
-                // The cup is wider than the slot other marks share; the
+                // The icon can be wider than the slot other marks share; the
                 // capsule measures it as drawn.
-                Image(systemName: NotchKeepAwakeSupport.symbol)
-                    .font(.system(size: CapsuleLayout.symbolSize, weight: .medium))
-                    .foregroundStyle(.yellow)
+                NotchKeepAwakeMark(size: CapsuleLayout.symbolSize)
+                    .foregroundStyle(tint)
                     .capsuleCentred(NotchKeepAwakeSupport.symbol)
-                if let end {
+                if !NotchKeepAwakeSupport.showsTime() {
+                    EmptyView()
+                } else if let end {
                     let text = NotchKeepAwakeSupport.compactText(until: end, now: now,
                                                                 locale: Locale(identifier: l10n.language.rawValue))
                     Text(text)
                         .font(Font(CapsuleLayout.readingFont as CTFont))
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(tint)
                         .lineLimit(1).fixedSize()
                         // A reading that gains or loses a character, like 10m
                         // becoming 9m, resizes the capsule; the service measures the same.
@@ -890,7 +892,7 @@ struct NotchCapsuleKeepAwakeStrip: View {
                 } else {
                     Image(systemName: NotchKeepAwakeSupport.openSymbol)
                         .font(.system(size: CapsuleLayout.readingFont.pointSize, weight: .medium))
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(tint)
                         .capsuleCentred(NotchKeepAwakeSupport.openSymbol, size: CapsuleLayout.readingFont.pointSize)
                 }
             }

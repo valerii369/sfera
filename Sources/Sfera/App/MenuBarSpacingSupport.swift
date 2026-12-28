@@ -244,6 +244,12 @@ enum MenuBarSpacingSupport {
         active && (tint != .none || style != .sfera)
     }
 
+    /// Whether a running session marks the menu bar: when asked to, and
+    /// always without the island, which is where it is shown otherwise.
+    static func keepAwakeShowsInMenuBar(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: DefaultsKey.keepAwakeMenuBarIcon) || !NotchSupport.isEnabled(in: defaults)
+    }
+
     /// Whether the whole main status item may hide in the separate-items
     /// mode, where each metric is its own clickable item and the main one
     /// carries only the glyph. It may only vanish while at least one metric
@@ -268,10 +274,12 @@ enum MenuBarSpacingSupport {
     /// returns for access to the app even when both options were saved before
     /// this behavior existed. Signals also bring it back, and text the main
     /// item carries (metrics, a countdown) keeps the item.
-    static func islandHidesStatusIcon(in defaults: UserDefaults, hiddenInFullscreen: Bool = false) -> Bool {
+    static func islandHidesStatusIcon(in defaults: UserDefaults, hiddenInFullscreen: Bool = false,
+                                      mustShowForSignal: Bool = false) -> Bool {
         defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon)
             && NotchSupport.isEnabled(in: defaults)
             && !hiddenInFullscreen
+            && !mustShowForSignal
     }
 
     /// How many refreshes in a row a metric may render nothing before its item

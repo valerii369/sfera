@@ -564,7 +564,8 @@ final class NotchService: ObservableObject {
 
     private func keepAwakeStripWing(in geometry: NotchGeometry) -> CGFloat {
         NotchKeepAwakeSupport.stripWing(until: KeepAwakeManager.shared.endDate, now: Date(),
-                                        locale: Locale(identifier: L10n.shared.language.rawValue), in: geometry)
+                                        locale: Locale(identifier: L10n.shared.language.rawValue),
+                                        showsTime: NotchKeepAwakeSupport.showsTime(), in: geometry)
     }
 
     /// The wider of the two sides, measured with the strip's fonts and its
@@ -969,7 +970,7 @@ final class NotchService: ObservableObject {
             let reading = KeepAwakeManager.shared.endDate.map {
                 NotchKeepAwakeSupport.compactText(until: $0, now: Date(), locale: Locale(identifier: language.rawValue))
             }
-            return layout.keepAwakeSurface(reading: reading, geometry: geometry)
+            return layout.keepAwakeSurface(reading: reading, showsTime: NotchKeepAwakeSupport.showsTime(), geometry: geometry)
         case .recorder:
             let clock = EdgeDockRecorder.shared.clockText(at: Date())
             return layout.showsLargeMusic(geometry) ? layout.largeRecorderSurface(clock: clock, geometry: geometry)
@@ -1046,7 +1047,7 @@ final class NotchService: ObservableObject {
         NotchAccessoryService.shared.syncWithPreferences()
         let signature = NotchEvent.allCases.map { String(NotchSupport.routes($0)) }.joined()
             + NotchSupport.idleContent().rawValue + String(NotchSupport.watchesMusicActivity())
-            + String(NotchKeepAwakeSupport.showsActivity())
+            + String(NotchKeepAwakeSupport.showsActivity()) + NotchKeepAwakeSupport.look
             + modules.map(\.rawValue).joined()
             + String(NotchSupport.routesShelf()) + String(NotchSupport.revealsShelfDrag())
             + String(NotchSupport.routesCaptureControls())

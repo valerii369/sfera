@@ -34,8 +34,17 @@ enum NotchActivityTests {
         for (key, value) in AppFeature.availabilityDefaults { defaults.set(value, forKey: key) }
         defaults.set(true, forKey: DefaultsKey.notchEnabled)
         defaults.set(true, forKey: AppFeature.keepAwake.availabilityKey)
-        suite.expect(!NotchKeepAwakeSupport.showsActivity(in: defaults),
-                     "Keep Awake stays out of the closed island until it is turned on")
+        suite.expect(NotchKeepAwakeSupport.showsActivity(in: defaults) && NotchKeepAwakeSupport.showsTime(in: defaults),
+                     "a running Keep Awake shows in the closed island with its time by default")
+        defaults.set(false, forKey: DefaultsKey.notchKeepAwakeActivity)
+        suite.expect(!NotchKeepAwakeSupport.showsActivity(in: defaults), "and leaves it when turned off")
+        suite.expect(!MenuBarSpacingSupport.keepAwakeShowsInMenuBar(in: defaults), "the menu bar shows it only when asked")
+        defaults.set(true, forKey: DefaultsKey.keepAwakeMenuBarIcon)
+        suite.expect(MenuBarSpacingSupport.keepAwakeShowsInMenuBar(in: defaults), "the menu bar follows its own switch")
+        defaults.set(false, forKey: DefaultsKey.keepAwakeMenuBarIcon)
+        defaults.set(false, forKey: DefaultsKey.notchEnabled)
+        suite.expect(MenuBarSpacingSupport.keepAwakeShowsInMenuBar(in: defaults), "without the island the menu bar always shows it")
+        defaults.set(true, forKey: DefaultsKey.notchEnabled)
         defaults.set(true, forKey: DefaultsKey.notchKeepAwakeActivity)
         suite.expect(NotchKeepAwakeSupport.showsActivity(in: defaults), "the activity follows its own switch")
         defaults.set(false, forKey: AppFeature.keepAwake.availabilityKey)
@@ -88,6 +97,8 @@ enum NotchActivityTests {
                                              compactSideRoom: 200)
                 for end in [nil, now.addingTimeInterval(45 * 60), now.addingTimeInterval(26 * 3600)] {
                     let wing = NotchKeepAwakeSupport.stripWing(until: end, now: now, locale: locale, in: original)
+                    let bare = NotchKeepAwakeSupport.stripWing(until: end, now: now, locale: locale, showsTime: false, in: original)
+                    suite.expect(bare > 0 && bare <= wing, "without the time the wings need no more room")
                     let compact = original.compactTimerGeometry(showsDownloads: false, wing: wing)
                     suite.expect(!compact.compactActivityUsesFooter
                                  && compact.compactActivityWingWidth >= min(wing, NotchTimerSupport.stripWingRange.upperBound)

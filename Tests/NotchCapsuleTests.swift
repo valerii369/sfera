@@ -59,6 +59,7 @@ enum NotchCapsuleTests {
             ("event and music", Layout.calendarPairSurface(companion: .music, downloadPercent: false,
                                                            geometry: geometry, language: language)),
             ("keep awake", Layout.keepAwakeSurface(reading: "26h05", geometry: geometry)),
+            ("keep awake without its time", Layout.keepAwakeSurface(reading: nil, showsTime: false, geometry: geometry)),
             ("keep awake without an end", Layout.keepAwakeSurface(reading: nil, geometry: geometry)),
             ("download", Layout.downloadSurface(name: "Installer.dmg", hasProgress: true, geometry: geometry, language: language)),
             ("long download", Layout.downloadSurface(name: long, hasProgress: false, geometry: geometry, language: language)),
