@@ -39,7 +39,7 @@ enum EdgeDockPlacement: String, CaseIterable, Identifiable {
 }
 
 enum EdgeDockItem: String, CaseIterable, Identifiable {
-    case calendar, scratchpad, recorder, stickers, tasks, selfWork, avatar, water, state, projects, income
+    case calendar, scratchpad, recorder, stickers, tasks, selfWork, avatar, water, state, projects, income, dashboard
 
     var id: String { rawValue }
     var symbol: String {
@@ -55,6 +55,7 @@ enum EdgeDockItem: String, CaseIterable, Identifiable {
         case .state: return "heart"
         case .projects: return "books.vertical"
         case .income: return CoinsGlyph.name
+        case .dashboard: return "brain"
         }
     }
     func title(_ ru: Bool) -> String {
@@ -70,8 +71,11 @@ enum EdgeDockItem: String, CaseIterable, Identifiable {
         case .state: return ru ? "Состояние" : "State"
         case .projects: return ru ? "Полка" : "Shelf"
         case .income: return ru ? "Финансы" : "Finance"
+        case .dashboard: return ru ? "Дашборд" : "Dashboard"
         }
     }
+    /// Still on trial: the settings say so beside its name.
+    var isTrial: Bool { self == .dashboard }
     /// The page's size inside the opened panel. The calendar is as tall as
     /// the number of events chosen for it.
     var contentSize: CGSize {
@@ -83,7 +87,7 @@ enum EdgeDockItem: String, CaseIterable, Identifiable {
         case .stickers: return CGSize(width: 340, height: 440)
         case .tasks: return CGSize(width: 340, height: EdgeDockService.tasksHeight)
         // Opens its own two columns instead of a page.
-        case .selfWork, .avatar: return CGSize(width: 320, height: 200)
+        case .selfWork, .avatar, .dashboard: return CGSize(width: 320, height: 200)
         case .water: return CGSize(width: 320, height: EdgeDockService.waterHeight)
         case .state: return CGSize(width: EdgeDockService.stateWidth, height: EdgeDockService.stateHeight)
         case .projects: return CGSize(width: 340, height: EdgeDockService.shelfHeight)
@@ -102,6 +106,7 @@ enum EdgeDockItem: String, CaseIterable, Identifiable {
         case .state: return true
         case .projects: return true
         case .income: return true
+        case .dashboard: return true
         }
     }
 
@@ -844,6 +849,12 @@ final class EdgeDockService {
 
     /// A button opens its page inside the panel; the same button closes it.
     private func select(_ item: EdgeDockItem) {
+        // Nor is the dashboard: it takes the whole screen.
+        if item == .dashboard {
+            hide()
+            DashboardService.shared.open()
+            return
+        }
         // Self-work is no page: the panel goes and its two columns come out,
         // or the avatar over the whole screen.
         if item == .selfWork || item == .avatar {
@@ -1333,7 +1344,7 @@ struct EdgeDockView: View {
                 .tint(.white)
                 .environment(\.colorScheme, .dark)
                 .allowsHitTesting(!preview)
-        case .selfWork, .avatar:
+        case .selfWork, .avatar, .dashboard:
             // Opens its own columns; nothing is drawn inside the panel.
             Color.clear.frame(width: item.contentSize.width, height: item.contentSize.height)
         }

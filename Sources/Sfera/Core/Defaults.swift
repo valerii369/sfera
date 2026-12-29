@@ -787,6 +787,9 @@ enum DefaultsKey {
     static let stateAskedLast = "stateAskedLast"                 // the last question shown
     static let stateAskSnoozed = "stateAskSnoozed"               // a question put off until then, 0 = none
     static let stateTab = "stateTab"                             // side state page: "day" (default), "week" or "month"
+    static let dashboardCalm = "dashboardCalm"                   // the dashboard's cards keep whole edges instead of melting ones (default false)
+    static let dashboardDenser = "dashboardDenser"               // the dashboard's plate is less see-through (default false)
+    static let dashboardLook = "dashboardLook"                   // the dashboard on trial: 0 as it was, 1 aqua, 4 the new one (default); 2 and 3 are gone and mean 4
     static let stateLook = "stateLook"                           // one's state drawn as a "flame" (default) or a "horizon"
     static let stateButtonOffered = "stateButtonOffered"         // its button joined the side panel once
     static let selfWorkLinkPlay = "selfWorkLinkPlay"             // how much those lines float and play: 0 = steady … 100 = lightest (default 50)

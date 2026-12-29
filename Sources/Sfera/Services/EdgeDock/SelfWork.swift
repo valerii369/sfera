@@ -802,6 +802,7 @@ final class SelfWorkService {
             return
         }
         guard !isOpen, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        DashboardService.shared.close()
         SelfStore.shared.start()
         self.screen = screen
         model.reset()

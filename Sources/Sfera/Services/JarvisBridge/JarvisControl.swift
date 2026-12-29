@@ -66,7 +66,7 @@ final class JarvisControl: ObservableObject {
 
     func start(_ done: ((Bool) -> Void)? = nil) { run("start", done) }
     func stop(_ done: ((Bool) -> Void)? = nil) { run("stop", done) }
-    func refresh() { run("status", nil) }
+    func refresh(_ done: ((Bool) -> Void)? = nil) { run("status", done) }
 
     private func run(_ command: String, _ done: ((Bool) -> Void)?) {
         if let missing = Self.missing {

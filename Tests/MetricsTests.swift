@@ -126,6 +126,7 @@ struct MetricsTests {
                 RecordFileTests.run(suite)
                 RecordFormatTests.run(suite)
                 TransferTests.run(suite)
+                DashboardTests.run(suite)
             }),
             ("feature-hub-layout", { FeatureHubLayoutTests.run(suite) }),
             ("display-restoration", {

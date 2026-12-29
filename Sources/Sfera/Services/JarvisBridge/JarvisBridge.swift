@@ -184,6 +184,9 @@ enum JarvisBridge {
         case avatarPoints = "avatar/points"
         case avatarShow = "avatar/show"
         case avatarClose = "avatar/close"
+        case dashboardStatus = "dashboard/status"
+        case dashboardBack = "dashboard/back"
+        case dashboardClose = "dashboard/close"
         case stateStatus = "state/status"
         case stateSet = "state/set"
         case stateHistory = "state/history"
@@ -304,6 +307,9 @@ enum JarvisBridge {
         case .avatarPoints: done(avatarPoints(query))
         case .avatarShow: avatarShow(query, done: done)
         case .avatarClose: done(avatarClose())
+        case .dashboardStatus: done(dashboardStatus())
+        case .dashboardBack: done(dashboardBack())
+        case .dashboardClose: done(dashboardClose())
         case .stateStatus: done(stateStatus())
         case .stateSet: done(stateSet(query))
         case .stateHistory: done(stateHistory(query))
@@ -324,6 +330,7 @@ enum JarvisBridge {
             JarvisIsland.shared.dismissQuestion()
             done(.success(["cancelled": true]))
         case .islandOpen: done(islandOpen())
+        case .panelOpen where query["page"]?.lowercased() == "dashboard": dashboardOpen(query, done: done)
         case .panelOpen: done(panelOpen(query))
         case .settingsOpen: done(settingsOpen(query))
         case .timerStatus: done(timerStatus())
@@ -1026,7 +1033,7 @@ enum JarvisBridge {
     static let panelPages: [String: EdgeDockItem] = [
         "calendar": .calendar, "tasks": .tasks, "focus": .tasks, "projects": .projects, "shelf": .projects,
         "selfwork": .selfWork, "avatar": .avatar, "state": .state, "water": .water, "recorder": .recorder, "stickers": .stickers,
-        "scratchpad": .scratchpad, "finance": .income, "income": .income
+        "scratchpad": .scratchpad, "finance": .income, "income": .income, "dashboard": .dashboard
     ]
 
     private static func panelOpen(_ query: [String: String]) -> Outcome {

@@ -30,6 +30,9 @@ struct SidePanelSettings: View {
     @AppStorage(DefaultsKey.edgeDockTransition) private var edgeDockTransition = EdgeDockTransition.edge.rawValue
     @AppStorage(DefaultsKey.edgeDockRimStrength) private var edgeDockRim = 100.0
     @AppStorage(DefaultsKey.edgeDockPlacement) private var edgeDockPlacement = EdgeDockPlacement.middle.rawValue
+    @AppStorage(DefaultsKey.dashboardLook) private var dashboardLook = DashboardLook.latest.rawValue
+    @AppStorage(DefaultsKey.dashboardCalm) private var dashboardCalm = false
+    @AppStorage(DefaultsKey.dashboardDenser) private var dashboardDenser = false
     @AppStorage(DefaultsKey.edgeDockNowLine) private var edgeDockNowLine = true
     @AppStorage(DefaultsKey.edgeDockCalendarFollow) private var edgeDockCalendarFollow = false
     @AppStorage(DefaultsKey.edgeDockCalendarIncome) private var edgeDockCalendarIncome = true
@@ -146,6 +149,9 @@ struct SidePanelSettings: View {
                                 HStack(spacing: 8) {
                                     EdgeDockItemIcon(item: item).frame(width: 20)
                                     Text(item.title(ru))
+                                    if item.isTrial {
+                                        Text(ru ? "проба" : "trial").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             .toggleStyle(.checkbox)
@@ -227,6 +233,7 @@ struct SidePanelSettings: View {
             }
             .disabled(!edgeDockEnabled)
         }
+        dashboardCard(ru)
         SettingsCard(title: ru ? "Стикеры" : "Stickers") {
             SettingsRow(symbol: "note", title: ru ? "Справа одновременно" : "On the right at once",
                         caption: ru ? "Сколько стикеров держать стопкой справа вверху. Лишние возвращаются в список. Все стикеры — кнопка «Стикеры» в боковой панели."
@@ -238,6 +245,44 @@ struct SidePanelSettings: View {
                 .fixedSize()
             }
         }
+    }
+
+    private func dashboardCard(_ ru: Bool) -> some View {
+        let look = DashboardLook(kept: dashboardLook)
+        return SettingsCard(title: ru ? "Дашборд" : "Dashboard") {
+            SettingsRow(symbol: "brain", title: ru ? "Вид дашборда" : "Dashboard look",
+                        caption: ru ? "«Новый» – основной. «Аква» – он же в голубом. «Как было» – самый первый."
+                                    : "New is the main one. Aqua is the same in blue. As it was is the very first.") {
+                SettingsSegmented(ru ? "Вид дашборда" : "Dashboard look", selection: Binding(get: { look.rawValue }, set: { dashboardLook = $0 })) {
+                    ForEach(DashboardLook.allCases, id: \.rawValue) { Text($0.title(ru)).tag($0.rawValue) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            SettingsRow(symbol: "circle.lefthalf.filled", title: ru ? "Прозрачность фона" : "See-through ground",
+                        caption: ru ? "Насколько сильно под дашбордом виден рабочий стол." : "How much of the desktop shows under the dashboard.") {
+                SettingsSegmented(ru ? "Прозрачность фона" : "See-through ground", selection: $dashboardDenser) {
+                    Text(ru ? "Средняя" : "Medium").tag(true)
+                    Text(ru ? "Больше" : "More").tag(false)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            .disabled(look == .before)
+            SettingsRow(symbol: "rectangle.bottomhalf.inset.filled", title: ru ? "Края карточек тают" : "Soft card edges",
+                        caption: ru ? "Верх и низ карточек растворяются в стекле. Выключено – края ровные."
+                                    : "The cards fade into the glass at the top and the bottom. Off: whole edges.") {
+                Toggle(ru ? "Края карточек тают" : "Soft card edges", isOn: Binding(get: { !dashboardCalm }, set: { dashboardCalm = !$0 }))
+                    .labelsHidden().toggleStyle(PanelSwitchStyle())
+            }
+            .disabled(look == .before)
+            SettingsRow(symbol: "waveform", title: ru ? "Когда Джарвис говорит" : "When Jarvis speaks",
+                        caption: ru ? "Откроет дашборд и восемь секунд покажет его как во время речи, без звука."
+                                    : "Opens the dashboard and shows it speaking for eight seconds, without sound.") {
+                Button(ru ? "Показать" : "Show") { DashboardService.shared.showVoice() }
+            }
+        }
+        .onChange(of: [dashboardLook, dashboardCalm ? 1 : 0, dashboardDenser ? 1 : 0]) { _, _ in DashboardService.shared.restyle() }
     }
 
     @ViewBuilder private func calendarCards(_ ru: Bool) -> some View {

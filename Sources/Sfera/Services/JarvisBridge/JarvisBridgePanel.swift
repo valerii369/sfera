@@ -431,7 +431,8 @@ extension JarvisBridge {
     /// The panel pages by one name each, for `panel.<name>`.
     private static let pageKeys: [(key: String, item: EdgeDockItem)] = [
         ("calendar", .calendar), ("tasks", .tasks), ("projects", .projects), ("selfwork", .selfWork), ("avatar", .avatar),
-        ("water", .water), ("state", .state), ("recorder", .recorder), ("stickers", .stickers), ("scratchpad", .scratchpad)
+        ("water", .water), ("state", .state), ("recorder", .recorder), ("stickers", .stickers), ("scratchpad", .scratchpad),
+        ("dashboard", .dashboard)
     ]
     private static let awakeButtonsKey = "vorssaintPanelKeepAwakeDurations"
     private static var settingKeys: [String] {

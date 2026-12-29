@@ -55,6 +55,14 @@ struct JarvisSpeech: Equatable {
         }
     }
 
+    /// What it says of itself at `now`: the state and the loudness, or nil
+    /// when the talk is over. A phrase that has ended is no longer spoken.
+    func voice(at now: TimeInterval) -> (state: State, level: Double)? {
+        guard let level = loudness(at: now) else { return nil }
+        let over = state == .speaking && !levels.isEmpty && max(0, now - at) + from >= Double(levels.count) * step
+        return (over ? .idle : state, over ? 0 : level)
+    }
+
     /// A phrase made up for the settings' «Показать».
     static func sample(at now: TimeInterval) -> JarvisSpeech {
         let levels = (0..<110).map { index -> Double in
@@ -102,6 +110,8 @@ final class JarvisGlow {
     /// The frame asked for: the window's own may be rounded.
     private var placed = CGRect.zero
     private var wasOn = JarvisGlowStyle.isOn()
+    /// Whoever else follows the voice: told as each word of it comes.
+    private var followers: [UUID: () -> Void] = [:]
 
     private init() {
         let center = NotificationCenter.default, workspace = NSWorkspace.shared.notificationCenter
@@ -147,7 +157,8 @@ final class JarvisGlow {
     }
 
     private func read() {
-        guard JarvisGlowStyle.isOn(), let file = Self.file,
+        // Read with the light off too: the dashboard follows the voice by itself.
+        guard JarvisBridge.isEnabled, let file = Self.file,
               let facts = try? FileManager.default.attributesOfItem(atPath: file.path),
               facts[.type] as? FileAttributeType == .typeRegular,
               let changed = facts[.modificationDate] as? Date, changed != seen,
@@ -156,13 +167,29 @@ final class JarvisGlow {
         seen = changed
         speech = JarvisSpeech.parse(data)
         if loudness() != nil { show() }
+        followers.values.forEach { $0() }
     }
 
     /// The settings' «Показать»: works with the light turned off too.
     func preview() {
         sample = .sample(at: Date().timeIntervalSince1970)
         show()
+        followers.values.forEach { $0() }
     }
+
+    /// The voice now, whether the screen's edge lights with it or not.
+    var voice: (state: JarvisSpeech.State, level: Double)? {
+        let now = Date().timeIntervalSince1970
+        if let sample, now - sample.at < Double(sample.levels.count) * sample.step { return sample.voice(at: now) }
+        return JarvisBridge.isEnabled ? speech?.voice(at: now) : nil
+    }
+
+    func follow(_ act: @escaping () -> Void) -> UUID {
+        let id = UUID()
+        followers[id] = act
+        return id
+    }
+    func forget(_ id: UUID) { followers[id] = nil }
 
     /// The loudness to draw now, nil to go dark.
     fileprivate func loudness() -> Double? {

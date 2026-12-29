@@ -8,6 +8,12 @@ Vorssaint.
 
 It is free software under the GNU General Public License, version 3 or later,
 and comes with ABSOLUTELY NO WARRANTY. The licence follows.
+
 Source code: in the archive that comes with the program, and at
 https://github.com/valerii369/sfera.
+
+The dashboard uses two fonts under the SIL Open Font License 1.1, unchanged:
+Tektur, Copyright 2023 The Tektur Project Authors, and Sofia Sans Semi
+Condensed, Copyright 2019 The Sofia Sans Project Authors. Their licences are in
+the files Tektur-OFL.txt and SofiaSansSemiCondensed-OFL.txt.
 

@@ -483,6 +483,7 @@ if (( TEST )); then
         Sources/Sfera/Core/SecureInputSupport.swift
         Sources/Sfera/Services/EdgeDock/RecordFile.swift
         Sources/Sfera/Services/EdgeDock/Transfer.swift
+        Sources/Sfera/Services/EdgeDock/DashboardRules.swift
         Sources/Sfera/Services/EdgeDock/StateLog.swift
         Tests/*.swift
         build/generated-tests/*.swift
@@ -587,6 +588,11 @@ cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 cp format/records.json "$STAGE/Contents/Resources/records.json"
+Tools/dashboard-page.sh "$STAGE/Contents/Resources/dashboard.html"
+Tools/dashboard-page.sh "$STAGE/Contents/Resources/looks.html" looks
+for licence in Resources/Dashboard/fonts/*-OFL.txt; do
+    cp "$licence" "$STAGE/Contents/Resources/"
+done
 cat NOTICE.txt LICENSE > "$STAGE/Contents/Resources/LICENSE.txt"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"
